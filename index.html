@@ -131,22 +131,22 @@ button{color:inherit;cursor:pointer}
   <section class="center-stage">
     <div class="toolstrip">
       <div class="tool-group">
-        <button class="tool-btn active" data-mode="select" title="Select (Q)">↖</button>
-        <button class="tool-btn" data-mode="translate" title="Move (W)">✥</button>
-        <button class="tool-btn" data-mode="rotate" title="Rotate (E)">⟳</button>
-        <button class="tool-btn" data-mode="scale" title="Scale (R)">□</button>
+        <button class="tool-btn active" data-mode="select" title="Select (1)">↖</button>
+        <button class="tool-btn" data-mode="translate" title="Move (2)">✥</button>
+        <button class="tool-btn" data-mode="rotate" title="Rotate (3)">⟳</button>
+        <button class="tool-btn" data-mode="scale" title="Scale (4)">□</button>
       </div>
       <div class="tool-group">
         <button class="tool-btn" id="focusBtn" title="Focus selection (F)">◎</button>
         <button class="tool-btn" id="resetCameraBtn" title="Reset camera">⌂</button>
       </div>
-      <span class="tool-label">Drag to orbit · Scroll to zoom · Right-drag to pan</span>
+      <span class="tool-label">Drag to orbit · Scroll to zoom · WASD move · Q/E vertical · Shift faster</span>
     </div>
     <div class="viewport-wrap">
       <div id="viewport"><div id="loading">Starting 3D engine…</div></div>
       <div class="viewport-label">3D VIEW · EDIT MODE</div>
       <div class="axis-widget">X <span style="color:#ed7777">●</span><br>Y <span style="color:#71d99c">●</span><br>Z <span style="color:#74a9ff">●</span></div>
-      <div class="viewport-help"><b>Q</b> Select　<b>W</b> Move　<b>E</b> Rotate　<b>R</b> Scale　<b>Del</b> Delete　<b>Ctrl+Z</b> Undo</div>
+      <div class="viewport-help"><b>WASD</b> Move camera　<b>Q/E</b> Down/Up　<b>Shift</b> Fast　<b>1–4</b> Tools　<b>Del</b> Delete　<b>Ctrl+Z</b> Undo</div>
       <div class="play-overlay" id="playOverlay"><span>PLAY MODE · WASD to move · SPACE to jump · ESC to stop</span></div>
       <div class="toast" id="toast"></div>
     </div>
@@ -882,10 +882,13 @@ window.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyC') { event.preventDefault(); copySelected(); return; }
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyV') { event.preventDefault(); pasteObject(); return; }
   if (event.code === 'Delete' || event.code === 'Backspace') { event.preventDefault(); deleteSelected(); return; }
-  if (event.code === 'KeyQ') setTransformMode('select');
-  if (event.code === 'KeyW') setTransformMode('translate');
-  if (event.code === 'KeyE') setTransformMode('rotate');
-  if (event.code === 'KeyR') setTransformMode('scale');
+  if (['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) {
+    event.preventDefault();
+  }
+  if (event.code === 'Digit1' || event.code === 'Numpad1') setTransformMode('select');
+  if (event.code === 'Digit2' || event.code === 'Numpad2') setTransformMode('translate');
+  if (event.code === 'Digit3' || event.code === 'Numpad3') setTransformMode('rotate');
+  if (event.code === 'Digit4' || event.code === 'Numpad4') setTransformMode('scale');
   if (event.code === 'KeyF') focusSelection();
 });
 window.addEventListener('keyup', event => keys.delete(event.code));
@@ -926,9 +929,35 @@ function updatePlayer(delta) {
   camera.position.lerp(cameraDesiredPosition, 1 - Math.exp(-delta * 12));
   camera.lookAt(cameraTarget);
 }
+function updateEditorCamera(delta) {
+  if (isPlaying || transform.dragging || ['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return;
+
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  forward.y = 0;
+  if (forward.lengthSq() > 0) forward.normalize();
+  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+  const movement = new THREE.Vector3();
+
+  if (keys.has('KeyW') || keys.has('ArrowUp')) movement.add(forward);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) movement.sub(forward);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) movement.add(right);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) movement.sub(right);
+  if (keys.has('KeyE')) movement.y += 1;
+  if (keys.has('KeyQ')) movement.y -= 1;
+
+  if (movement.lengthSq() === 0) return;
+  movement.normalize();
+  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 24 : 8;
+  movement.multiplyScalar(speed * delta);
+  camera.position.add(movement);
+  orbit.target.add(movement);
+}
+
 function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
-  updatePlayer(delta);
+  if (isPlaying) updatePlayer(delta);
+  else updateEditorCamera(delta);
   if (!isPlaying) orbit.update();
   if (selected && !isPlaying) updateSelectionBox();
   renderer.render(scene, camera);
