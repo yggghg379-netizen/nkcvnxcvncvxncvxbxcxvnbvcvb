@@ -11,7 +11,7 @@
 html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.4 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
 button,input{font:inherit}
 button{color:inherit;cursor:pointer}
-#app{height:100%;display:grid;grid-template-rows:48px 34px 1fr 25px;min-width:760px}
+#app{height:100%;display:grid;grid-template-rows:28px 27px 67px minmax(0,1fr) 27px 22px;min-width:900px}
 .topbar{display:flex;align-items:center;gap:14px;padding:0 14px;background:#101010;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.7px;font-size:14px;white-space:nowrap}
 .brand-mark{height:25px;width:25px;border-radius:7px;background:#080808;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:900;overflow:hidden}.brand-mark img{width:100%;height:100%;object-fit:contain;padding:2px}.brand-mark.logo-missing{background:#080808}
@@ -28,7 +28,7 @@ button{color:inherit;cursor:pointer}
 .menu-item:hover{background:var(--hover)}
 .menu-spacer{flex:1}
 .project-name{color:var(--muted);font-size:11px;margin-right:8px}
-.workspace{min-height:0;display:grid;grid-template-columns:235px minmax(320px,1fr) 285px}
+.workspace{min-height:0;display:grid;grid-template-columns:255px minmax(420px,1fr) 340px}
 .panel{background:var(--panel);min-width:0;min-height:0;display:flex;flex-direction:column}
 .left-panel{border-right:1px solid var(--line)}
 .right-panel{border-left:1px solid var(--line)}
@@ -87,8 +87,64 @@ button{color:inherit;cursor:pointer}
 .toast.show{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;font-size:13px;z-index:2;background:#101010}
 .hidden{display:none!important}
-@media(max-width:980px){.workspace{grid-template-columns:195px minmax(280px,1fr) 245px}.tool-label{display:none}}
-@media(max-width:760px){#app{min-width:0}.workspace{grid-template-columns:165px minmax(0,1fr)}.right-panel{display:none}.build-tag{display:none}.brand{font-size:12px}.top-actions .btn{padding:6px 7px}}
+
+.studio-ribbon{display:grid;grid-template-rows:25px 42px;min-width:0;background:#111;border-bottom:1px solid #383838}
+.studio-tabs{display:flex;align-items:stretch;gap:3px;padding:0 12px;border-bottom:1px solid #303030;background:#171717}
+.studio-tab{border:0;background:transparent;color:#aaa;padding:0 14px;font-size:12px;border-bottom:2px solid transparent}
+.studio-tab:hover{background:#242424;color:#fff}.studio-tab.active{color:#fff;border-bottom-color:#b8b8b8;background:#202020}
+.ribbon-spacer{flex:1}
+.ribbon-tools{display:flex;align-items:center;gap:6px;padding:2px 10px;overflow-x:auto;background:#111}
+.ribbon-tools .tool-group{height:36px;align-items:center;gap:2px;padding:0 8px 0 0;margin:0 2px 0 0;border-right:1px solid #383838}
+.ribbon-tools .tool-btn{width:43px;height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:17px;border-radius:4px}
+.ribbon-tools .tool-btn small,.ribbon-action small{display:block;font-size:9px;line-height:11px;color:#c5c5c5;font-weight:500}
+.ribbon-tools .tool-btn.active{background:#333;border-color:#666}
+.ribbon-action{height:36px;min-width:38px;border:1px solid transparent;background:transparent;border-radius:4px;color:#e3e3e3;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:17px;padding:1px 5px}
+.ribbon-action:hover{background:#292929;border-color:#444}.ribbon-extra{margin-left:auto!important}
+.side-tabs{height:35px;flex-shrink:0;display:flex;align-items:stretch;background:#171717;border-bottom:1px solid #383838}
+.side-tab{flex:1;border:0;border-bottom:2px solid transparent;background:transparent;color:#aeb6c1;font-size:12px}
+.side-tab:hover{background:#252525;color:#fff}.side-tab.active{color:#fff;background:#202020;border-bottom-color:#bbb}
+.toolbox-content{padding:10px;overflow:auto}.toolbox-top{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.toolbox-search{height:31px;display:flex;align-items:center;gap:7px;background:#0d0d0d;border:1px solid #404040;border-radius:4px;padding:0 8px;color:#aaa}
+.toolbox-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#eee;font-size:11px}
+.toolbox-top select{height:29px;background:#202020;border:1px solid #414141;color:#ddd;border-radius:4px;padding:0 8px;font-size:11px}
+.toolbox-note{font-size:10px;color:#858585;margin:4px 0 10px}
+.toolbox-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.asset-tile{min-width:0;min-height:91px;text-align:left;background:#1a1a1a;border:1px solid #333;border-radius:4px;padding:6px;display:flex;flex-direction:column;gap:3px}
+.asset-tile:hover{background:#292929;border-color:#777}
+.asset-tile b{font-size:11px;font-weight:600;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asset-tile small{font-size:9px;color:#888}
+.asset-preview{height:45px;border-radius:3px;background:#282828;display:grid;place-items:center;position:relative;overflow:hidden}
+.preview-part:before{content:"";width:31px;height:24px;background:linear-gradient(145deg,#b7b7b7,#696969);border:1px solid #ddd;box-shadow:5px 5px 0 #424242;transform:skewY(-18deg)}
+.preview-sphere:before{content:"";width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#eee,#777 65%,#454545)}
+.preview-cylinder:before{content:"";width:24px;height:29px;border-radius:50%/17%;background:linear-gradient(90deg,#777,#ccc 45%,#676767);border-top:3px solid #ddd}
+.preview-cone:before{content:"";width:0;height:0;border-left:17px solid transparent;border-right:17px solid transparent;border-bottom:34px solid #aaa;filter:drop-shadow(3px 3px 0 #555)}
+.preview-plane:before{content:"";width:40px;height:23px;background:#999;border:1px solid #ddd;transform:perspective(40px) rotateX(30deg)}
+.preview-spawn{color:#ddd;font-size:30px}
+.toolbox-section-title{font-size:9px;color:#929292;font-weight:800;letter-spacing:.8px;margin:17px 0 7px}
+.quick-insert{width:100%;display:flex;align-items:center;gap:8px;padding:8px;background:transparent;border:0;border-radius:4px;color:#c9c9c9;text-align:left;font-size:11px}
+.quick-insert:hover{background:#292929}.quick-insert span{width:18px;text-align:center;color:#fff}
+.explorer-content{padding:9px;overflow:auto}.inner-heading{margin:-9px -9px 10px;padding:0 8px;height:32px}
+.right-panel{display:flex;flex-direction:column}
+.assistant-header{height:35px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 11px;background:#171717;border-bottom:1px solid #383838;color:#ddd;font-size:11px}
+.assistant-header button{background:transparent;border:0;color:#888;font-size:17px}
+.right-tabs .side-tab{font-size:11px}
+.assistant-pane{flex:1;min-height:0;display:flex;flex-direction:column;padding:13px 12px;position:relative;background:#141414}
+.assistant-title{font-size:13px;color:#ddd;padding:3px 0 12px;border-bottom:1px solid #303030}
+.assistant-title span{color:#888;margin-left:4px}
+.assistant-message{padding:17px 2px;color:#a7a7a7;font-size:11px;line-height:1.55}
+.assistant-input{margin-top:auto;min-height:76px;border:1px solid #404040;border-radius:12px;background:#191919;display:flex;align-items:flex-end;justify-content:space-between;padding:11px;color:#777;font-size:11px}
+.assistant-input button{height:25px;width:25px;background:#333;border:0;border-radius:6px;color:#aaa}
+.properties-pane{padding:9px;overflow:auto}.properties-pane>.panel-body{padding:0;overflow:visible}
+.view-cube{position:absolute;top:17px;right:16px;z-index:3;display:flex;flex-direction:column;gap:2px}
+.view-cube button{height:24px;min-width:42px;border:1px solid #666;background:#dedede;color:#414141;border-radius:4px;font-size:8px;font-weight:700;box-shadow:0 2px 6px #0004}
+.view-cube button:hover{background:#fff}
+.command-bar{height:27px;display:flex;align-items:center;gap:8px;padding:0 9px;background:#101010;border-top:1px solid #333;border-bottom:1px solid #292929;color:#808080;font-size:10px}
+.command-prompt{color:#aaa;font-size:14px}.command-bar input{flex:1;min-width:0;height:23px;background:transparent;border:0;outline:0;color:#ddd;font:11px ui-monospace,Consolas,monospace}
+.command-bar span:last-child{font-size:9px;letter-spacing:.8px;color:#737373}
+
+@media(max-width:1250px){.workspace{grid-template-columns:220px minmax(320px,1fr) 285px}}
+@media(max-height:700px){.toolbox-grid{gap:6px}.asset-tile{min-height:64px}}
+
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
@@ -98,11 +154,11 @@ button{color:inherit;cursor:pointer}
 <div id="app">
 <header class="topbar">
   <div class="brand"><div class="brand-mark"><img src="https://pinkori-cdn.vercel.app/logostudio.png" alt="Studio" onerror="this.remove();this.parentElement.classList.add('logo-missing')"></div><span>PINKORI STUDIO</span></div>
-  <span class="build-tag">WEBGPU TEST BUILD</span>
+  <span class="build-tag">TEST BUILD 0.2</span>
   <div class="top-actions">
-    <button class="btn" id="saveBtn" title="Save scene locally">▣ Save</button>
-    <button class="btn" id="exportBtn" title="Export scene as JSON">↓ Export</button>
-    <button class="btn" id="importBtn" title="Import a scene JSON">↑ Import</button>
+    <button class="btn" id="saveBtn" title="Save scene locally">Save</button>
+    <button class="btn" id="exportBtn" title="Export scene as JSON">Export</button>
+    <button class="btn" id="importBtn" title="Import a scene JSON">Import</button>
     <button class="btn primary" id="playBtn">▶ Play</button>
     <button class="btn hidden" id="stopBtn">■ Stop</button>
   </div>
@@ -110,53 +166,108 @@ button{color:inherit;cursor:pointer}
 <nav class="menu-bar">
   <button class="menu-item" id="fileMenu">File</button>
   <button class="menu-item" id="editMenu">Edit</button>
-  <button class="menu-item" id="addMenu">Add</button>
   <button class="menu-item" id="viewMenu">View</button>
-  <span class="menu-spacer"></span><span class="project-name">Untitled Place · Local project</span>
+  <button class="menu-item" id="addMenu">Plugins</button>
+  <button class="menu-item" type="button" id="testMenu">Test</button>
+  <button class="menu-item" type="button" id="windowMenu">Window</button>
+  <button class="menu-item" type="button" id="helpMenu">Help</button>
+  <span class="menu-spacer"></span><span class="project-name">Place1 · Local project</span>
 </nav>
+<div class="studio-ribbon">
+  <div class="studio-tabs">
+    <button class="studio-tab active" data-ribbon-tab="home">Home</button>
+    <button class="studio-tab" data-ribbon-tab="avatar">Avatar</button>
+    <button class="studio-tab" data-ribbon-tab="ui">UI</button>
+    <button class="studio-tab" data-ribbon-tab="script">Script</button>
+    <button class="studio-tab" data-ribbon-tab="model">Model</button>
+    <button class="studio-tab" data-ribbon-tab="plugins">Plugins</button>
+    <span class="ribbon-spacer"></span><span class="project-name">Unsaved place</span>
+  </div>
+  <div class="ribbon-tools">
+    <div class="tool-group">
+      <button class="tool-btn active" data-mode="select" title="Select (1)">↖<small>Select</small></button>
+      <button class="tool-btn" data-mode="translate" title="Move (2)">✥<small>Move</small></button>
+      <button class="tool-btn" data-mode="scale" title="Scale (4)">□<small>Scale</small></button>
+      <button class="tool-btn" data-mode="rotate" title="Rotate (3)">⟳<small>Rotate</small></button>
+    </div>
+    <div class="tool-group">
+      <button class="ribbon-action" id="addPartBtn">▰<small>Part</small></button>
+      <button class="ribbon-action" id="addMoreBtn">▥<small>More</small></button>
+      <button class="ribbon-action" type="button" id="terrainBtn">▦<small>Terrain</small></button>
+      <button class="ribbon-action" type="button" id="spawnBtn">⌖<small>Spawn</small></button>
+    </div>
+    <div class="tool-group">
+      <button class="ribbon-action" id="focusBtn" title="Focus selection (F)">◎<small>Focus</small></button>
+      <button class="ribbon-action" id="resetCameraBtn" title="Reset camera">⌂<small>Reset</small></button>
+    </div>
+    <div class="tool-group ribbon-extra">
+      <button class="ribbon-action" type="button" id="explorerToggle">☷<small>Explorer</small></button>
+      <button class="ribbon-action" type="button" id="propertiesToggle">▤<small>Properties</small></button>
+      <button class="ribbon-action" type="button" id="toolboxToggle">▦<small>Toolbox</small></button>
+    </div>
+  </div>
+</div>
 <main class="workspace">
   <aside class="panel left-panel">
-    <div class="panel-heading"><span>EXPLORER</span><button id="refreshTree" title="Refresh">↻</button></div>
-    <div class="panel-body">
-      <div class="tree-tools">
-        <button class="btn" id="addPartBtn">＋ Part</button>
-        <button class="btn" id="addMoreBtn">＋ More</button>
+    <div class="side-tabs">
+      <button class="side-tab active" id="toolboxTab">Toolbox</button>
+      <button class="side-tab" id="explorerTab">Explorer</button>
+    </div>
+    <section class="panel-body toolbox-content" id="toolboxContent">
+      <div class="toolbox-top">
+        <div class="toolbox-search"><span>⌕</span><input id="toolboxSearch" type="search" placeholder="Search Toolbox"></div>
+        <select id="toolboxCategory" aria-label="Toolbox category"><option>Recent Models</option><option>Parts</option><option>Building</option><option>Decorations</option></select>
       </div>
+      <div class="toolbox-note">Insert objects into your place</div>
+      <div class="toolbox-grid" id="toolboxGrid">
+        <button class="asset-tile" data-add-type="Part"><span class="asset-preview preview-part"></span><b>Part</b><small>Basic block</small></button>
+        <button class="asset-tile" data-add-type="Sphere"><span class="asset-preview preview-sphere"></span><b>Sphere</b><small>Basic shape</small></button>
+        <button class="asset-tile" data-add-type="Cylinder"><span class="asset-preview preview-cylinder"></span><b>Cylinder</b><small>Basic shape</small></button>
+        <button class="asset-tile" data-add-type="Cone"><span class="asset-preview preview-cone"></span><b>Cone</b><small>Basic shape</small></button>
+        <button class="asset-tile" data-add-type="Plane"><span class="asset-preview preview-plane"></span><b>Platform</b><small>Flat part</small></button>
+        <button class="asset-tile" data-add-type="SpawnLocation"><span class="asset-preview preview-spawn">✳</span><b>Spawn Location</b><small>Player start</small></button>
+      </div>
+      <div class="toolbox-section-title">QUICK INSERT</div>
+      <button class="quick-insert" id="quickPart"><span>＋</span> Create a new Part</button>
+      <button class="quick-insert" id="quickSpawn"><span>⌖</span> Add Spawn Location</button>
+    </section>
+    <section class="panel-body explorer-content hidden" id="explorerContent">
+      <div class="panel-heading inner-heading"><span>WORKSPACE</span><button id="refreshTree" title="Refresh">↻</button></div>
       <div class="tree-row" style="font-weight:700;color:#e2eaf5"><span class="arrow">⌄</span><span class="tree-name">Workspace</span></div>
       <div id="objectTree"></div>
       <div class="tree-row" style="margin-top:8px;color:#9caabe"><span class="arrow">›</span><span class="tree-name">Lighting</span></div>
       <div class="tree-row" style="color:#9caabe"><span class="arrow">›</span><span class="tree-name">Camera</span></div>
-    </div>
+    </section>
   </aside>
   <section class="center-stage">
-    <div class="toolstrip">
-      <div class="tool-group">
-        <button class="tool-btn active" data-mode="select" title="Select (1)">↖</button>
-        <button class="tool-btn" data-mode="translate" title="Move (2)">✥</button>
-        <button class="tool-btn" data-mode="rotate" title="Rotate (3)">⟳</button>
-        <button class="tool-btn" data-mode="scale" title="Scale (4)">□</button>
-      </div>
-      <div class="tool-group">
-        <button class="tool-btn" id="focusBtn" title="Focus selection (F)">◎</button>
-        <button class="tool-btn" id="resetCameraBtn" title="Reset camera">⌂</button>
-      </div>
-      <span class="tool-label">Drag to orbit · Scroll to zoom · WASD move · Q/E vertical · Shift faster</span>
-    </div>
     <div class="viewport-wrap">
       <div id="viewport"><div id="loading">Starting 3D engine…</div></div>
-      <div class="viewport-label">3D VIEW · EDIT MODE</div>
-      <div class="axis-widget">X <span style="color:#ed7777">●</span><br>Y <span style="color:#71d99c">●</span><br>Z <span style="color:#74a9ff">●</span></div>
-      <div class="viewport-help"><b>WASD</b> Move camera　<b>Q/E</b> Down/Up　<b>Shift</b> Fast　<b>1–4</b> Tools　<b>Del</b> Delete　<b>Ctrl+Z</b> Undo</div>
+      <div class="viewport-label">Place1 <span>·</span> 3D VIEW</div>
+      <div class="view-cube" id="viewCube"><button data-view="top">TOP</button><button data-view="front">FRONT</button><button data-view="left">LEFT</button></div>
+      <div class="viewport-help"><b>WASD</b> Move camera　<b>Q/E</b> Down/Up　<b>Shift</b> Fast　<b>1–4</b> Tools</div>
       <div class="play-overlay" id="playOverlay"><span>PLAY MODE · WASD to move · SPACE to jump · ESC to stop</span></div>
       <div class="toast" id="toast"></div>
     </div>
   </section>
   <aside class="panel right-panel">
-    <div class="panel-heading"><span>INSPECTOR</span><span id="selectedType" style="font-size:10px;color:#7f8da2;font-weight:500"></span></div>
-    <div class="panel-body" id="inspector"><div class="empty-inspector"><div class="empty-icon">◇</div>Select an object in the scene or Explorer to edit its properties.</div></div>
+    <div class="assistant-header"><span>Assistant</span><button type="button" id="assistantClose">×</button></div>
+    <div class="side-tabs right-tabs">
+      <button class="side-tab active" id="assistantTab">Assistant</button>
+      <button class="side-tab" id="propertiesTab">Properties</button>
+    </div>
+    <section class="assistant-pane" id="assistantPane">
+      <div class="assistant-title">New chat <span>⌄</span></div>
+      <div class="assistant-message">Welcome to PINKORI Studio.<br><br>The assistant panel is part of the test interface. Editing tools are available in the ribbon and Toolbox.</div>
+      <div class="assistant-input"><span>Ask about your project…</span><button disabled>↑</button></div>
+    </section>
+    <section class="panel-body properties-pane hidden" id="propertiesPane">
+      <div class="panel-heading inner-heading"><span>PROPERTIES</span><span id="selectedType" style="font-size:10px;color:#7f8da2;font-weight:500"></span></div>
+      <div class="panel-body" id="inspector"><div class="empty-inspector"><div class="empty-icon">◇</div>Select an object in the scene or Explorer to edit its properties.</div></div>
+    </section>
   </aside>
 </main>
-<footer class="statusbar"><span><i class="dot"></i><span id="engineStatus">Engine ready</span></span><span id="objectCount">0 objects</span><span id="selectionStatus">No selection</span><span class="status-right">PINKORI STUDIO · TEST BUILD 0.1</span></footer>
+<div class="command-bar"><span class="command-prompt">›</span><input id="commandInput" type="text" placeholder="Execute a command with Ctrl+K or use Ctrl+Up/Down for history"><span>OUTPUT</span></div>
+<footer class="statusbar"><span><i class="dot"></i><span id="engineStatus">Engine ready</span></span><span id="objectCount">0 objects</span><span id="selectionStatus">No selection</span><span class="status-right">PINKORI STUDIO · TEST BUILD 0.2</span></footer>
 </div>
 <div class="context-menu" id="contextMenu">
   <button data-action="select">Select</button>
@@ -200,8 +311,8 @@ let historyIndex = -1;
 const keys = new Set();
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#141414');
-scene.fog = new THREE.Fog('#141414', 35, 95);
+scene.background = new THREE.Color('#89c7e2');
+scene.fog = new THREE.Fog('#a6cbdc', 85, 245);
 
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 250);
 camera.position.set(10, 9, 13);
@@ -236,9 +347,32 @@ sun.shadow.camera.top = 25;
 sun.shadow.camera.bottom = -25;
 scene.add(sun);
 
+function makeBaseplateTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const cell = 16;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = (x + y) % 2 ? '#8291a7' : '#78879e';
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  ctx.strokeStyle = '#697991';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 8; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, 128); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(128, i * cell); ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(12.5, 12.5);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: '#292929', roughness: 0.95, metalness: 0.0 })
+  new THREE.MeshStandardMaterial({ map: makeBaseplateTexture(), roughness: 0.95, metalness: 0.0 })
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.035;
@@ -284,17 +418,50 @@ function primitiveGeometry(type) {
   if (type === 'Cylinder') return new THREE.CylinderGeometry(0.55, 0.55, 1.25, 32);
   if (type === 'Cone') return new THREE.ConeGeometry(0.65, 1.35, 32);
   if (type === 'Plane') return new THREE.BoxGeometry(3, 0.12, 3);
+  if (type === 'SpawnLocation') return new THREE.BoxGeometry(6, 0.28, 6);
   return new THREE.BoxGeometry(1.25, 1.25, 1.25);
 }
-function makeMaterial(color) {
+let spawnTexture = null;
+function makeSpawnTexture() {
+  if (spawnTexture) return spawnTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f5f5f5';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.save();
+  ctx.translate(128, 128);
+  ctx.beginPath();
+  for (let i = 0; i < 32; i++) {
+    const angle = i * Math.PI / 16;
+    const radius = i % 2 === 0 ? 111 : 70;
+    const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#111820';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fillStyle = '#f5f5f5';
+  ctx.fill();
+  ctx.restore();
+  spawnTexture = new THREE.CanvasTexture(canvas);
+  spawnTexture.colorSpace = THREE.SRGBColorSpace;
+  return spawnTexture;
+}
+function makeMaterial(color, type = 'Part') {
+  if (type === 'SpawnLocation') {
+    return new THREE.MeshStandardMaterial({ color: '#ffffff', map: makeSpawnTexture(), roughness: 0.82, metalness: 0.0 });
+  }
   return new THREE.MeshStandardMaterial({ color: color || '#4d91ff', roughness: 0.62, metalness: 0.05 });
 }
 function createPrimitive(type, options = {}) {
-  const mesh = new THREE.Mesh(primitiveGeometry(type), makeMaterial(options.color));
+  const mesh = new THREE.Mesh(primitiveGeometry(type), makeMaterial(options.color, type));
   mesh.name = options.name || type + (objects.filter(o => o.userData.type === type).length + 1);
   mesh.userData.id = options.id || makeId();
   mesh.userData.type = type;
-  mesh.position.set(options.x ?? 0, options.y ?? (type === 'Plane' ? 0.1 : 0.7), options.z ?? 0);
+  mesh.position.set(options.x ?? 0, options.y ?? (type === 'SpawnLocation' ? 0.14 : type === 'Plane' ? 0.1 : 0.7), options.z ?? 0);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   if (options.position) mesh.position.fromArray(options.position);
@@ -503,8 +670,9 @@ function addObject(type) {
   if (isPlaying) return;
   const palette = ['#4d91ff','#f0b84c','#67c995','#a77cf4','#ef7e89','#54c7c9'];
   const color = palette[objects.length % palette.length];
-  const base = selected ? selected.position.clone().add(new THREE.Vector3(1.8, 0, 0)) : new THREE.Vector3(0, type === 'Plane' ? 0.1 : 0.7, 0);
-  const object = createPrimitive(type, { x: base.x, y: Math.max(type === 'Plane' ? 0.1 : 0.65, base.y), z: base.z, color });
+  const baseY = type === 'SpawnLocation' ? 0.14 : type === 'Plane' ? 0.1 : 0.7;
+  const base = selected ? selected.position.clone().add(new THREE.Vector3(1.8, 0, 0)) : new THREE.Vector3(0, baseY, 0);
+  const object = createPrimitive(type, { x: base.x, y: type === 'SpawnLocation' || type === 'Plane' ? baseY : Math.max(0.65, base.y), z: base.z, color });
   selectObject(object);
   recordHistory();
   showToast(type + ' added');
@@ -663,6 +831,76 @@ renderer.domElement.addEventListener('contextmenu', event => {
 
 document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setTransformMode(button.dataset.mode)));
 document.getElementById('addPartBtn').addEventListener('click', () => addObject('Part'));
+document.querySelectorAll('[data-add-type]').forEach(button => button.addEventListener('click', () => addObject(button.dataset.addType)));
+document.getElementById('quickPart').addEventListener('click', () => addObject('Part'));
+document.getElementById('quickSpawn').addEventListener('click', () => addObject('SpawnLocation'));
+document.getElementById('spawnBtn').addEventListener('click', () => addObject('SpawnLocation'));
+document.getElementById('terrainBtn').addEventListener('click', () => addObject('Plane'));
+
+function switchLeftTab(tab) {
+  const toolbox = tab === 'toolbox';
+  document.getElementById('toolboxContent').classList.toggle('hidden', !toolbox);
+  document.getElementById('explorerContent').classList.toggle('hidden', toolbox);
+  document.getElementById('toolboxTab').classList.toggle('active', toolbox);
+  document.getElementById('explorerTab').classList.toggle('active', !toolbox);
+}
+function switchRightTab(tab) {
+  const assistant = tab === 'assistant';
+  document.getElementById('assistantPane').classList.toggle('hidden', !assistant);
+  document.getElementById('propertiesPane').classList.toggle('hidden', assistant);
+  document.getElementById('assistantTab').classList.toggle('active', assistant);
+  document.getElementById('propertiesTab').classList.toggle('active', !assistant);
+}
+document.getElementById('toolboxTab').addEventListener('click', () => switchLeftTab('toolbox'));
+document.getElementById('explorerTab').addEventListener('click', () => switchLeftTab('explorer'));
+document.getElementById('toolboxToggle').addEventListener('click', () => switchLeftTab('toolbox'));
+document.getElementById('explorerToggle').addEventListener('click', () => switchLeftTab('explorer'));
+document.getElementById('assistantTab').addEventListener('click', () => switchRightTab('assistant'));
+document.getElementById('propertiesTab').addEventListener('click', () => switchRightTab('properties'));
+document.getElementById('propertiesToggle').addEventListener('click', () => switchRightTab('properties'));
+document.getElementById('assistantClose').addEventListener('click', () => switchRightTab('properties'));
+document.getElementById('toolboxSearch').addEventListener('input', event => {
+  const query = event.target.value.trim().toLowerCase();
+  document.querySelectorAll('.asset-tile').forEach(tile => tile.classList.toggle('hidden', !tile.textContent.toLowerCase().includes(query)));
+});
+document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('[data-ribbon-tab]').forEach(item => item.classList.toggle('active', item === tab));
+  if (tab.dataset.ribbonTab !== 'home') showToast(tab.textContent + ' tools are being added in a future test build');
+}));
+document.getElementById('testMenu').addEventListener('click', () => isPlaying ? stopPlay() : startPlay());
+document.getElementById('windowMenu').addEventListener('click', () => {
+  const choice = prompt('Type: toolbox, explorer, assistant, or properties');
+  if (choice === 'toolbox' || choice === 'explorer') switchLeftTab(choice);
+  if (choice === 'assistant' || choice === 'properties') switchRightTab(choice);
+});
+document.getElementById('helpMenu').addEventListener('click', () => showToast('WASD camera · 1–4 tools · Ctrl+Z undo · Play to test'));
+document.getElementById('viewCube').querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+  const target = orbit.target.clone();
+  const d = Math.max(8, camera.position.distanceTo(target));
+  if (button.dataset.view === 'top') camera.position.copy(target).add(new THREE.Vector3(0, d, 0.01));
+  if (button.dataset.view === 'front') camera.position.copy(target).add(new THREE.Vector3(0, d * 0.2, d));
+  if (button.dataset.view === 'left') camera.position.copy(target).add(new THREE.Vector3(-d, d * 0.2, 0));
+  camera.lookAt(target);
+  orbit.update();
+}));
+document.getElementById('commandInput').addEventListener('keydown', event => {
+  if (event.key !== 'Enter') return;
+  const command = event.currentTarget.value.trim().toLowerCase();
+  event.currentTarget.value = '';
+  if (command === 'add part') addObject('Part');
+  else if (command === 'add sphere') addObject('Sphere');
+  else if (command === 'add spawn') addObject('SpawnLocation');
+  else if (command === 'clear') { restoreScene({objects:[]}); recordHistory(); showToast('Workspace cleared'); }
+  else if (command === 'save') saveScene();
+  else if (command === 'play') startPlay();
+  else if (command === 'stop') stopPlay();
+  else if (command === 'undo') undo();
+  else if (command === 'redo') redo();
+  else if (command) showToast('Unknown command: ' + command);
+});
+window.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') { event.preventDefault(); document.getElementById('commandInput').focus(); }
+});
 document.getElementById('addMoreBtn').addEventListener('click', event => {
   menuTarget = null;
   showContextMenu(event.clientX, event.clientY + 28);
@@ -695,11 +933,7 @@ document.getElementById('editMenu').addEventListener('click', () => {
   else if (action === 'duplicate') duplicateSelected();
   else if (action === 'delete') deleteSelected();
 });
-document.getElementById('addMenu').addEventListener('click', () => {
-  const type = prompt('Add object: Part, Sphere, Cylinder, Cone, Plane');
-  const normalized = ['Part','Sphere','Cylinder','Cone','Plane'].find(v => v.toLowerCase() === String(type || '').toLowerCase());
-  if (normalized) addObject(normalized);
-});
+document.getElementById('addMenu').addEventListener('click', () => showToast('Plugin manager is not connected in this test build'));
 document.getElementById('viewMenu').addEventListener('click', () => {
   const action = prompt('View: focus or reset');
   if (action === 'focus') focusSelection();
@@ -983,6 +1217,9 @@ async function boot() {
   if (isOldStarterScene()) {
     restoreScene({ objects: [] });
     try { localStorage.removeItem('pinkori-engine-scene-v1'); } catch {}
+  }
+  if (objects.length === 0) {
+    createPrimitive('SpawnLocation', { name: 'SpawnLocation', x: 0, y: 0.14, z: 0, color: '#ffffff' });
   }
   selectObject(objects[0] || null);
   setTransformMode('select');
