@@ -41,7 +41,6 @@ button{color:inherit;cursor:pointer}
 .tree-row:hover{background:#242424}
 .tree-row.selected{background:#303030;color:#fff;box-shadow:inset 2px 0 #b8b8b8}
 .tree-row .arrow{color:#748196;width:9px;font-size:10px}
-.tree-icon{width:17px;text-align:center;color:#a7b5ca}
 .tree-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .tree-type{color:#778499;font-size:10px}
 .center-stage{min-width:0;min-height:0;display:flex;flex-direction:column;background:#090909}
@@ -123,10 +122,10 @@ button{color:inherit;cursor:pointer}
         <button class="btn" id="addPartBtn">＋ Part</button>
         <button class="btn" id="addMoreBtn">＋ More</button>
       </div>
-      <div class="tree-row" style="font-weight:700;color:#e2eaf5"><span class="arrow">⌄</span><span class="tree-icon">▣</span><span class="tree-name">Workspace</span></div>
+      <div class="tree-row" style="font-weight:700;color:#e2eaf5"><span class="arrow">⌄</span><span class="tree-name">Workspace</span></div>
       <div id="objectTree"></div>
-      <div class="tree-row" style="margin-top:8px;color:#9caabe"><span class="arrow">›</span><span class="tree-icon">☼</span><span class="tree-name">Lighting</span></div>
-      <div class="tree-row" style="color:#9caabe"><span class="arrow">›</span><span class="tree-icon">▤</span><span class="tree-name">Camera</span></div>
+      <div class="tree-row" style="margin-top:8px;color:#9caabe"><span class="arrow">›</span><span class="tree-name">Lighting</span></div>
+      <div class="tree-row" style="color:#9caabe"><span class="arrow">›</span><span class="tree-name">Camera</span></div>
     </div>
   </aside>
   <section class="center-stage">
@@ -139,7 +138,6 @@ button{color:inherit;cursor:pointer}
       </div>
       <div class="tool-group">
         <button class="tool-btn" id="focusBtn" title="Focus selection (F)">◎</button>
-        <button class="tool-btn" id="gridBtn" title="Toggle grid">▦</button>
         <button class="tool-btn" id="resetCameraBtn" title="Reset camera">⌂</button>
       </div>
       <span class="tool-label">Drag to orbit · Scroll to zoom · Right-drag to pan</span>
@@ -196,7 +194,6 @@ let cameraPitch = 0.28;
 const cameraDistance = 6.5;
 const cameraTarget = new THREE.Vector3();
 const cameraDesiredPosition = new THREE.Vector3();
-let gridVisible = true;
 let transformMode = 'select';
 let history = [];
 let historyIndex = -1;
@@ -248,14 +245,6 @@ ground.position.y = -0.035;
 ground.receiveShadow = true;
 ground.name = 'Baseplate';
 scene.add(ground);
-
-const grid = new THREE.GridHelper(100, 100, 0x888888, 0x454545);
-grid.position.y = 0.002;
-scene.add(grid);
-
-const axes = new THREE.AxesHelper(2.5);
-axes.position.set(0, 0.01, 0);
-scene.add(axes);
 
 const transform = new TransformControls(camera, renderer.domElement);
 transform.setMode('translate');
@@ -384,8 +373,7 @@ function refreshExplorer() {
     const row = document.createElement('div');
     row.className = 'tree-row' + (object === selected ? ' selected' : '');
     row.dataset.id = object.userData.id;
-    const icon = object.userData.type === 'Sphere' ? '◉' : object.userData.type === 'Cylinder' ? '▤' : object.userData.type === 'Cone' ? '△' : '▧';
-    row.innerHTML = '<span class="arrow"></span><span class="tree-icon">' + icon + '</span><span class="tree-name"></span><span class="tree-type">' + object.userData.type + '</span>';
+    row.innerHTML = '<span class="arrow"></span><span class="tree-name"></span><span class="tree-type">' + object.userData.type + '</span>';
     row.querySelector('.tree-name').textContent = object.name;
     row.addEventListener('click', () => selectObject(object));
     row.addEventListener('contextmenu', event => {
@@ -687,12 +675,6 @@ document.getElementById('addMoreBtn').addEventListener('click', event => {
 });
 
 document.getElementById('focusBtn').addEventListener('click', focusSelection);
-document.getElementById('gridBtn').addEventListener('click', () => {
-  gridVisible = !gridVisible;
-  grid.visible = gridVisible;
-  axes.visible = gridVisible;
-  document.getElementById('gridBtn').classList.toggle('active', gridVisible);
-});
 document.getElementById('resetCameraBtn').addEventListener('click', resetCamera);
 document.getElementById('refreshTree').addEventListener('click', refreshExplorer);
 document.getElementById('saveBtn').addEventListener('click', saveScene);
@@ -719,10 +701,9 @@ document.getElementById('addMenu').addEventListener('click', () => {
   if (normalized) addObject(normalized);
 });
 document.getElementById('viewMenu').addEventListener('click', () => {
-  const action = prompt('View: focus, reset, grid');
+  const action = prompt('View: focus or reset');
   if (action === 'focus') focusSelection();
   if (action === 'reset') resetCamera();
-  if (action === 'grid') document.getElementById('gridBtn').click();
 });
 
 function saveScene() {
