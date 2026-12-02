@@ -587,7 +587,17 @@ contextMenu.addEventListener('click', event => {
   if (action === 'delete') deleteSelected();
 });
 window.addEventListener('pointerdown', event => {
-  if (!contextMenu.contains(event.target)) hideContextMenu();
+  if (!contextMenu.contains(event.target)) {
+    if (contextMenu.dataset.addMode === '1') {
+      contextMenu.dataset.addMode = '';
+      contextMenu.querySelector('[data-action="select"]').textContent = 'Select';
+      contextMenu.querySelector('[data-action="duplicate"]').textContent = 'Duplicate　Ctrl+D';
+      contextMenu.querySelector('[data-action="copy"]').textContent = 'Copy　Ctrl+C';
+      contextMenu.querySelector('[data-action="paste"]').textContent = 'Paste　Ctrl+V';
+      contextMenu.querySelector('[data-action="delete"]').textContent = 'Delete　Del';
+    }
+    hideContextMenu();
+  }
 });
 function setTransformMode(mode) {
   transformMode = mode;
