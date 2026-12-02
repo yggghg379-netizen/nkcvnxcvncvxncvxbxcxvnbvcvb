@@ -954,8 +954,26 @@ function animate() {
 }
 const clock = new THREE.Clock();
 
+function isOldStarterScene() {
+  if (objects.length !== 3) return false;
+  const expected = [
+    { type: 'Part', name: 'Part', x: 0, color: '#4d91ff' },
+    { type: 'Sphere', name: 'Sphere', x: 2, color: '#f0b84c' },
+    { type: 'Cylinder', name: 'Cylinder', x: -2, color: '#67c995' }
+  ];
+  return expected.every(item => objects.some(object =>
+    object.userData.type === item.type &&
+    object.name === item.name &&
+    Math.abs(object.position.x - item.x) < 0.01 &&
+    object.material.color.getHexString() === item.color.slice(1)
+  ));
+}
 async function boot() {
   loadSavedScene();
+  if (isOldStarterScene()) {
+    restoreScene({ objects: [] });
+    try { localStorage.removeItem('pinkori-engine-scene-v1'); } catch {}
+  }
   selectObject(objects[0] || null);
   setTransformMode('select');
   recordHistory();
