@@ -569,6 +569,17 @@ contextMenu.addEventListener('click', event => {
   const action = event.target.closest('button')?.dataset.action;
   if (!action) return;
   hideContextMenu();
+  if (contextMenu.dataset.addMode === '1') {
+    const types = { select: 'Sphere', duplicate: 'Cylinder', copy: 'Cone', paste: 'Plane' };
+    if (types[action]) addObject(types[action]);
+    contextMenu.dataset.addMode = '';
+    contextMenu.querySelector('[data-action="select"]').textContent = 'Select';
+    contextMenu.querySelector('[data-action="duplicate"]').textContent = 'Duplicate　Ctrl+D';
+    contextMenu.querySelector('[data-action="copy"]').textContent = 'Copy　Ctrl+C';
+    contextMenu.querySelector('[data-action="paste"]').textContent = 'Paste　Ctrl+V';
+    contextMenu.querySelector('[data-action="delete"]').textContent = 'Delete　Del';
+    return;
+  }
   if (action === 'select' && menuTarget) selectObject(menuTarget);
   if (action === 'duplicate') duplicateSelected();
   if (action === 'copy') copySelected();
@@ -660,18 +671,7 @@ document.getElementById('addMoreBtn').addEventListener('click', event => {
   contextMenu.querySelector('[data-action="delete"]').textContent = 'Cancel';
   contextMenu.dataset.addMode = '1';
 });
-contextMenu.addEventListener('click', event => {
-  if (contextMenu.dataset.addMode !== '1') return;
-  const action = event.target.closest('button')?.dataset.action;
-  const types = { select: 'Sphere', duplicate: 'Cylinder', copy: 'Cone', paste: 'Plane' };
-  if (types[action]) addObject(types[action]);
-  contextMenu.dataset.addMode = '';
-  contextMenu.querySelector('[data-action="select"]').textContent = 'Select';
-  contextMenu.querySelector('[data-action="duplicate"]').textContent = 'Duplicate　Ctrl+D';
-  contextMenu.querySelector('[data-action="copy"]').textContent = 'Copy　Ctrl+C';
-  contextMenu.querySelector('[data-action="paste"]').textContent = 'Paste　Ctrl+V';
-  contextMenu.querySelector('[data-action="delete"]').textContent = 'Delete　Del';
-});
+
 document.getElementById('focusBtn').addEventListener('click', focusSelection);
 document.getElementById('gridBtn').addEventListener('click', () => {
   gridVisible = !gridVisible;
@@ -882,6 +882,7 @@ function boot() {
     createPrimitive('Cylinder', { name: 'Cylinder', x: -2, y: 0.65, z: 0, color: '#67c995' });
   }
   selectObject(objects[0] || null);
+  setTransformMode('select');
   recordHistory();
   loading.classList.add('hidden');
   setStatus('Engine ready');
