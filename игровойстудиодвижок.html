@@ -304,7 +304,7 @@ print("Hello from PINKORI Studio!")</textarea>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
 <script type="module">
 import * as THREE from 'three/webgpu';
-import { lua, lauxlib, lualib, to_luastring } from 'https://cdn.jsdelivr.net/npm/fengari@0.1.4/src/fengari.js';
+import { lua, lauxlib, lualib, to_luastring, to_jsstring } from 'https://cdn.jsdelivr.net/npm/fengari@0.1.4/src/fengari.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
@@ -931,7 +931,7 @@ function executeLuaForObject(object) {
     lualib.luaL_openlibs(state);
     const status = lauxlib.luaL_loadstring(state, to_luastring(source));
     if (status !== lua.LUA_OK) {
-      const message = lua.lua_tojsstring(state, -1);
+      const message = to_jsstring(lua.lua_tostring(state, -1));
       lua.lua_close(state);
       throw new Error(message);
     }
