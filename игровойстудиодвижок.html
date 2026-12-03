@@ -83,6 +83,14 @@ button{color:inherit;cursor:pointer}
 .context-menu button:hover{background:#343434}
 .context-menu button.danger{color:#ff9b9b}
 .context-menu .separator{height:1px;background:#444;margin:4px}
+.lua-editor{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:#0009}
+.lua-editor.open{display:grid}
+.lua-window{width:min(720px,92vw);height:min(560px,86vh);display:grid;grid-template-rows:48px minmax(0,1fr) 42px;background:#151515;border:1px solid #444;border-radius:10px;box-shadow:0 20px 70px #000b;overflow:hidden}
+.lua-head,.lua-foot{display:flex;align-items:center;gap:10px;padding:0 14px;background:#1d1d1d;border-bottom:1px solid #383838}
+.lua-head strong{font-size:13px}.lua-head span{color:#999;font-size:11px}.lua-foot{justify-content:space-between;border-top:1px solid #383838;border-bottom:0}
+.lua-editor textarea{width:100%;height:100%;resize:none;border:0;outline:0;background:#101010;color:#d9e7ff;padding:16px;font:13px/1.6 Consolas,monospace;tab-size:4}
+.lua-foot button{border:1px solid #444;background:#292929;color:#eee;border-radius:5px;padding:7px 13px}.lua-foot button.primary{background:#246bff;border-color:#246bff;color:white}
+.lua-output{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa;font-size:11px}
 .toast{position:absolute;bottom:17px;left:50%;transform:translateX(-50%);z-index:10;background:#222;border:1px solid #555;border-radius:7px;padding:8px 13px;color:#eee;box-shadow:0 8px 25px #0007;opacity:0;pointer-events:none;transition:opacity .18s}
 .toast.show{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;font-size:13px;z-index:2;background:#101010}
@@ -275,7 +283,14 @@ button{color:inherit;cursor:pointer}
   <button data-action="copy">Copy　Ctrl+C</button>
   <button data-action="paste">Paste　Ctrl+V</button>
   <div class="separator"></div>
-  <button data-action="delete" class="danger">Delete　Del</button>
+  <button data-action="script">Add Script</button>\n  <div class="separator"></div>\n  <button data-action="delete" class="danger">Delete　Del</button>
+</div>
+<div class="lua-editor" id="luaEditor">
+  <section class="lua-window">
+    <header class="lua-head"><strong>Script</strong><span>Lua</span><span id="luaObjectName"></span></header>
+    <textarea id="luaCode" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="print(\"Hello from PINKORI!\")"></textarea>
+    <footer class="lua-foot"><span class="lua-output" id="luaOutput">Lua script attached to selected object</span><span><button type="button" id="luaClose">Close</button> <button type="button" id="luaSave">Save</button> <button type="button" class="primary" id="luaRun">▶ Run</button></span></footer>
+  </section>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
 <script type="module">
@@ -467,7 +482,7 @@ function createPrimitive(type, options = {}) {
   if (options.position) mesh.position.fromArray(options.position);
   if (options.rotation) mesh.rotation.fromArray(options.rotation);
   if (options.scale) mesh.scale.fromArray(options.scale);
-  if (options.visible === false) mesh.visible = false;
+  if (options.visible === false) mesh.visible = false;\n  if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
   if (options.color) mesh.material.color.set(options.color);
   if (options.opacity !== undefined) {
     mesh.material.transparent = options.opacity < 1;
@@ -740,7 +755,7 @@ contextMenu.addEventListener('click', event => {
     contextMenu.querySelector('[data-action="delete"]').textContent = 'Delete　Del';
     return;
   }
-  if (action === 'select' && menuTarget) selectObject(menuTarget);
+  if (action === 'script' && menuTarget) { selectObject(menuTarget); openLuaEditor(menuTarget); return; }\n  if (action === 'select' && menuTarget) selectObject(menuTarget);
   if (action === 'duplicate') duplicateSelected();
   if (action === 'copy') copySelected();
   if (action === 'paste') pasteObject();
@@ -759,6 +774,49 @@ window.addEventListener('pointerdown', event => {
     hideContextMenu();
   }
 });
+
+let luaEditorTarget = null;
+const luaEditor = document.getElementById('luaEditor');
+const luaCode = document.getElementById('luaCode');
+const luaOutput = document.getElementById('luaOutput');
+function openLuaEditor(object) {
+  luaEditorTarget = object;
+  document.getElementById('luaObjectName').textContent = '· ' + object.name;
+  luaCode.value = object.userData.luaScript || '';
+  luaOutput.textContent = 'Lua script attached to ' + object.name;
+  luaEditor.classList.add('open');
+  luaCode.focus();
+}
+function closeLuaEditor() { luaEditor.classList.remove('open'); luaEditorTarget = null; }
+document.getElementById('luaClose').addEventListener('click', closeLuaEditor);
+document.getElementById('luaSave').addEventListener('click', () => {
+  if (!luaEditorTarget) return;
+  luaEditorTarget.userData.luaScript = luaCode.value;
+  recordHistory();
+  saveScene();
+  luaOutput.textContent = 'Script saved';
+});
+document.getElementById('luaRun').addEventListener('click', async () => {
+  if (!luaEditorTarget) return;
+  luaEditorTarget.userData.luaScript = luaCode.value;
+  luaOutput.textContent = 'Loading Lua runtime…';
+  try {
+    const { runLuaScript } = await import('./lua.js');
+    const result = await runLuaScript(luaCode.value, {
+      object: luaEditorTarget,
+      log: message => { luaOutput.textContent = String(message).slice(0, 180); console.log('[PINKORI Lua]', message); },
+      wait: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(Number(ms) || 0, 5000))))
+    });
+    luaOutput.textContent = result || 'Script finished';
+    refreshExplorer();
+    buildInspector();
+  } catch (error) {
+    console.error('Lua script error:', error);
+    luaOutput.textContent = 'Lua error: ' + (error?.message || String(error));
+  }
+});
+luaEditor.addEventListener('pointerdown', event => { if (event.target === luaEditor) closeLuaEditor(); });
+
 function setTransformMode(mode) {
   transformMode = mode;
   transform.enabled = mode !== 'select' && !isPlaying;
