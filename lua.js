@@ -53,6 +53,14 @@ export async function runLuaScript(source, context = {}) {
     if (target) target.visible = !!lua.lua_toboolean(state, 1);
     return 0;
   });
+  const lighting = context.lighting || {};
+  const colorArg = (state, index) => lua.lua_type(state, index) === lua.LUA_TNUMBER ? lua.lua_tonumberx(state, index) : argString(state, index);
+  pushFunction('setTimeOfDay', state => { lighting.setTimeOfDay?.(argNumber(state, 1)); return 0; });
+  pushFunction('setAmbientLight', state => { lighting.setAmbientLight?.(colorArg(state, 1), argNumber(state, 2)); return 0; });
+  pushFunction('setSunIntensity', state => { lighting.setSunIntensity?.(argNumber(state, 1)); return 0; });
+  pushFunction('setFogColor', state => { lighting.setFogColor?.(colorArg(state, 1)); return 0; });
+  pushFunction('tweenTimeOfDay', state => { lighting.tweenTimeOfDay?.(argNumber(state, 1), argNumber(state, 2)); return 0; });
+
   const thread = lua.lua_newthread(main);
   const loadStatus = lauxlib.luaL_loadstring(thread, to_luastring(String(source || '')));
   if (loadStatus !== lua.LUA_OK) {
