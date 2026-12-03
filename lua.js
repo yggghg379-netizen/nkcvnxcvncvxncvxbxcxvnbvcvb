@@ -20,7 +20,7 @@ export async function runLuaScript(source, context = {}) {
     const value = lua.lua_tostring(state, index);
     return value ? to_jsstring(value) : '';
   };
-  const argNumber = (state, index) => lua.lua_tonumber(state, index);
+  const argNumber = (state, index) => lua.lua_tonumberx(state, index);
   pushFunction('print', state => {
     const parts = [];
     for (let i = 1; i <= lua.lua_gettop(state); i++) {
@@ -62,7 +62,7 @@ export async function runLuaScript(source, context = {}) {
   }
   let status = lua.lua_resume(thread, main, 0);
   while (status === lua.LUA_YIELD) {
-    const delay = Math.max(0, Math.min(Number(lua.lua_tonumber(thread, -1)) || 0, 5000));
+    const delay = Math.max(0, Math.min(Number(lua.lua_tonumberx(thread, -1)) || 0, 5000));
     lua.lua_settop(thread, 0);
     await new Promise(resolve => setTimeout(resolve, delay));
     status = lua.lua_resume(thread, main, 0);
