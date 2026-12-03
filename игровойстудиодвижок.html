@@ -145,6 +145,19 @@ button{color:inherit;cursor:pointer}
 @media(max-width:1250px){.workspace{grid-template-columns:220px minmax(320px,1fr) 285px}}
 @media(max-height:700px){.toolbox-grid{gap:6px}.asset-tile{min-height:64px}}
 
+
+.lua-modal{position:fixed;inset:0;z-index:100;background:#000a;display:grid;place-items:center;padding:24px}
+.lua-modal.hidden{display:none!important}
+.lua-window{width:min(900px,96vw);height:min(680px,88vh);min-height:360px;display:flex;flex-direction:column;background:#141414;border:1px solid #484848;border-radius:9px;box-shadow:0 20px 70px #000b;overflow:hidden}
+.lua-header{height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 13px;border-bottom:1px solid #383838;background:#1b1b1b}
+.lua-header>div{display:flex;align-items:center;gap:12px}.lua-header small{color:#999;font-size:11px}
+.lua-toolbar{height:43px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #333;color:#aaa;font-size:11px}
+.lua-toolbar span:nth-child(2){margin-right:auto}
+#luaCodeEditor{flex:1;min-height:120px;resize:none;border:0;outline:0;background:#0d0d0d;color:#e5e5e5;padding:16px;font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+.lua-output{flex-shrink:0;min-height:48px;max-height:105px;overflow:auto;margin:0;padding:10px 14px;background:#111;border-top:1px solid #383838;color:#a8d7b0;font:11px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.lua-footer{padding:7px 12px;color:#777;background:#171717;border-top:1px solid #333;font-size:10px}
+@media(max-width:600px){.lua-modal{padding:8px}.lua-window{width:100%;height:90vh}.lua-toolbar{gap:5px}.lua-toolbar span:nth-child(2){display:none}}
+
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
@@ -277,9 +290,21 @@ button{color:inherit;cursor:pointer}
   <div class="separator"></div>
   <button data-action="delete" class="danger">Delete　Del</button>
 </div>
+
+<div id="luaEditorModal" class="lua-modal hidden">
+  <section class="lua-window">
+    <header class="lua-header"><div><b>Lua Script</b><small id="luaAttachedTo">No block selected</small></div><button id="luaCloseBtn" class="btn icon" aria-label="Close">×</button></header>
+    <div class="lua-toolbar"><span>Lua 5.3</span><span>Script attached to selected block</span><button id="luaRunBtn" class="btn primary">▶ Run</button><button id="luaSaveBtn" class="btn">Save Script</button></div>
+    <textarea id="luaCodeEditor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Lua source code">-- Lua script attached to this block
+print("Hello from PINKORI Studio!")</textarea>
+    <pre id="luaOutput" class="lua-output">Ready. Select a block and write Lua code.</pre>
+    <footer class="lua-footer">Scripts are saved with the selected block and included in scene exports.</footer>
+  </section>
+</div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
 <script type="module">
 import * as THREE from 'three/webgpu';
+import { lua, lauxlib, lualib, to_luastring } from 'https://cdn.jsdelivr.net/npm/fengari@0.1.4/src/fengari.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
@@ -468,6 +493,7 @@ function createPrimitive(type, options = {}) {
   if (options.rotation) mesh.rotation.fromArray(options.rotation);
   if (options.scale) mesh.scale.fromArray(options.scale);
   if (options.visible === false) mesh.visible = false;
+  if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
   if (options.color) mesh.material.color.set(options.color);
   if (options.opacity !== undefined) {
     mesh.material.transparent = options.opacity < 1;
@@ -489,7 +515,8 @@ function serializeObject(object) {
     scale: object.scale.toArray(),
     color: '#' + object.material.color.getHexString(),
     opacity: object.material.opacity,
-    visible: object.visible
+    visible: object.visible,
+    luaScript: object.userData.luaScript || ''
   };
 }
 function serializeScene() {
@@ -865,8 +892,78 @@ document.getElementById('toolboxSearch').addEventListener('input', event => {
 });
 document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('[data-ribbon-tab]').forEach(item => item.classList.toggle('active', item === tab));
-  if (tab.dataset.ribbonTab !== 'home') showToast(tab.textContent + ' tools are being added in a future test build');
+  if (tab.dataset.ribbonTab === 'script') openLuaEditor();
+  else if (tab.dataset.ribbonTab !== 'home') showToast(tab.textContent + ' tools are being added in a future test build');
 }));
+
+function openLuaEditor() {
+  const modal = document.getElementById('luaEditorModal');
+  modal.classList.remove('hidden');
+  const editor = document.getElementById('luaCodeEditor');
+  const label = document.getElementById('luaAttachedTo');
+  const output = document.getElementById('luaOutput');
+  if (!selected) {
+    label.textContent = 'Select a block first';
+    editor.value = '-- Select a block in Explorer or the 3D view first.';
+    editor.disabled = true;
+    output.textContent = 'No block selected. Select a block, then open Script again.';
+    return;
+  }
+  editor.disabled = false;
+  label.textContent = 'Attached to: ' + selected.name;
+  editor.value = selected.userData.luaScript || '-- Lua script attached to ' + selected.name + '\nprint("Hello from PINKORI Studio!")';
+  output.textContent = 'Ready. Changes are saved to this block.';
+  editor.focus();
+}
+function saveLuaScript() {
+  if (!selected) return;
+  selected.userData.luaScript = document.getElementById('luaCodeEditor').value;
+  recordHistory();
+  document.getElementById('luaOutput').textContent = 'Saved to block: ' + selected.name;
+  showToast('Lua script saved');
+}
+function executeLuaForObject(object) {
+  const source = object && object.userData.luaScript;
+  if (!source || !source.trim()) return;
+  const output = document.getElementById('luaOutput');
+  try {
+    const state = lauxlib.luaL_newstate();
+    lualib.luaL_openlibs(state);
+    const status = lauxlib.luaL_loadstring(state, to_luastring(source));
+    if (status !== lua.LUA_OK) {
+      const message = lua.lua_tojsstring(state, -1);
+      lua.lua_close(state);
+      throw new Error(message);
+    }
+    const result = lua.lua_pcall(state, 0, lua.LUA_MULTRET, 0);
+    if (result !== lua.LUA_OK) {
+      const message = lua.lua_tojsstring(state, -1);
+      lua.lua_close(state);
+      throw new Error(message);
+    }
+    lua.lua_close(state);
+    if (output) output.textContent = 'Executed successfully: ' + object.name;
+    setStatus('Lua script executed · ' + object.name);
+  } catch (error) {
+    if (output) output.textContent = 'Lua error: ' + error.message;
+    setStatus('Lua script error');
+    console.error('PINKORI Lua error:', error);
+  }
+}
+function runAllLuaScripts() {
+  objects.forEach(object => executeLuaForObject(object));
+}
+document.getElementById('luaCloseBtn').addEventListener('click', () => document.getElementById('luaEditorModal').classList.add('hidden'));
+document.getElementById('luaSaveBtn').addEventListener('click', saveLuaScript);
+document.getElementById('luaRunBtn').addEventListener('click', () => {
+  if (!selected) return;
+  saveLuaScript();
+  executeLuaForObject(selected);
+});
+document.getElementById('luaEditorModal').addEventListener('click', event => {
+  if (event.target.id === 'luaEditorModal') event.currentTarget.classList.add('hidden');
+});
+
 document.getElementById('testMenu').addEventListener('click', () => isPlaying ? stopPlay() : startPlay());
 document.getElementById('windowMenu').addEventListener('click', () => {
   const choice = prompt('Type: toolbox, explorer, assistant, or properties');
@@ -1041,6 +1138,7 @@ function startPlay() {
   refreshExplorer();
   updateCounters();
 
+  runAllLuaScripts();
   player = createPlayerAvatar();
   player.position.set(0, 0, 4);
   scene.add(player);
