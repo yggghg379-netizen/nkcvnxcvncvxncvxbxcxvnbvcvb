@@ -283,7 +283,9 @@ button{color:inherit;cursor:pointer}
   <button data-action="copy">Copy　Ctrl+C</button>
   <button data-action="paste">Paste　Ctrl+V</button>
   <div class="separator"></div>
-  <button data-action="script">Add Script</button>\n  <div class="separator"></div>\n  <button data-action="delete" class="danger">Delete　Del</button>
+  <button data-action="script">Add Script</button>
+  <div class="separator"></div>
+  <button data-action="delete" class="danger">Delete　Del</button>
 </div>
 <div class="lua-editor" id="luaEditor">
   <section class="lua-window">
@@ -482,7 +484,8 @@ function createPrimitive(type, options = {}) {
   if (options.position) mesh.position.fromArray(options.position);
   if (options.rotation) mesh.rotation.fromArray(options.rotation);
   if (options.scale) mesh.scale.fromArray(options.scale);
-  if (options.visible === false) mesh.visible = false;\n  if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
+  if (options.visible === false) mesh.visible = false;
+  if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
   if (options.color) mesh.material.color.set(options.color);
   if (options.opacity !== undefined) {
     mesh.material.transparent = options.opacity < 1;
@@ -504,7 +507,8 @@ function serializeObject(object) {
     scale: object.scale.toArray(),
     color: '#' + object.material.color.getHexString(),
     opacity: object.material.opacity,
-    visible: object.visible
+    visible: object.visible,
+    luaScript: object.userData.luaScript || ''
   };
 }
 function serializeScene() {
@@ -755,7 +759,8 @@ contextMenu.addEventListener('click', event => {
     contextMenu.querySelector('[data-action="delete"]').textContent = 'Delete　Del';
     return;
   }
-  if (action === 'script' && menuTarget) { selectObject(menuTarget); openLuaEditor(menuTarget); return; }\n  if (action === 'select' && menuTarget) selectObject(menuTarget);
+  if (action === 'script' && menuTarget) { selectObject(menuTarget); openLuaEditor(menuTarget); return; }
+  if (action === 'select' && menuTarget) selectObject(menuTarget);
   if (action === 'duplicate') duplicateSelected();
   if (action === 'copy') copySelected();
   if (action === 'paste') pasteObject();
