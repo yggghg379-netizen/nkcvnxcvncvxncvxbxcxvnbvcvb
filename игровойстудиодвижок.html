@@ -304,7 +304,6 @@ print("Hello from PINKORI Studio!")</textarea>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
 <script type="module">
 import * as THREE from 'three/webgpu';
-import { lua, lauxlib, lualib, to_luastring, to_jsstring } from 'https://cdn.jsdelivr.net/npm/fengari@0.1.4/src/fengari.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
@@ -922,11 +921,21 @@ function saveLuaScript() {
   document.getElementById('luaOutput').textContent = 'Saved to block: ' + selected.name;
   showToast('Lua script saved');
 }
-function executeLuaForObject(object) {
+let luaRuntimePromise = null;
+async function getLuaRuntime() {
+  if (!luaRuntimePromise) {
+    luaRuntimePromise = import('https://cdn.jsdelivr.net/npm/fengari@0.1.4/src/fengari.js')
+      .then(module => module)
+      .catch(error => { luaRuntimePromise = null; throw error; });
+  }
+  return luaRuntimePromise;
+}
+async function executeLuaForObject(object) {
   const source = object && object.userData.luaScript;
   if (!source || !source.trim()) return;
   const output = document.getElementById('luaOutput');
   try {
+    const { lua, lauxlib, lualib, to_luastring, to_jsstring } = await getLuaRuntime();
     const state = lauxlib.luaL_newstate();
     lualib.luaL_openlibs(state);
     const status = lauxlib.luaL_loadstring(state, to_luastring(source));
@@ -937,7 +946,7 @@ function executeLuaForObject(object) {
     }
     const result = lua.lua_pcall(state, 0, lua.LUA_MULTRET, 0);
     if (result !== lua.LUA_OK) {
-      const message = lua.lua_tojsstring(state, -1);
+      const message = to_jsstring(lua.lua_tostring(state, -1));
       lua.lua_close(state);
       throw new Error(message);
     }
@@ -955,10 +964,10 @@ function runAllLuaScripts() {
 }
 document.getElementById('luaCloseBtn').addEventListener('click', () => document.getElementById('luaEditorModal').classList.add('hidden'));
 document.getElementById('luaSaveBtn').addEventListener('click', saveLuaScript);
-document.getElementById('luaRunBtn').addEventListener('click', () => {
+document.getElementById('luaRunBtn').addEventListener('click', async () => {
   if (!selected) return;
   saveLuaScript();
-  executeLuaForObject(selected);
+  await executeLuaForObject(selected);
 });
 document.getElementById('luaEditorModal').addEventListener('click', event => {
   if (event.target.id === 'luaEditorModal') event.currentTarget.classList.add('hidden');
