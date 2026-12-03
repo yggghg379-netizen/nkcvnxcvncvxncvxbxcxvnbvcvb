@@ -243,7 +243,7 @@ button{color:inherit;cursor:pointer}
       <div class="panel-heading inner-heading"><span>WORKSPACE</span><button id="refreshTree" title="Refresh">↻</button></div>
       <div class="tree-row" style="font-weight:700;color:#e2eaf5"><span class="arrow">⌄</span><span class="tree-name">Workspace</span></div>
       <div id="objectTree"></div>
-      <div class="tree-row" style="margin-top:8px;color:#9caabe"><span class="arrow">›</span><span class="tree-name">Lighting</span></div>
+      <div class="tree-row" id="lightingTreeRow" role="button" tabindex="0" style="margin-top:8px;color:#cbd5e1;cursor:pointer"><span class="arrow">›</span><span class="tree-name">Lighting</span><span class="tree-type">ENV</span></div>
       <div class="tree-row" style="color:#9caabe"><span class="arrow">›</span><span class="tree-name">Camera</span></div>
     </section>
   </aside>
@@ -326,6 +326,9 @@ let transformMode = 'select';
 let history = [];
 let historyIndex = -1;
 const keys = new Set();
+let lightingPanelOpen = false;
+let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245 };
+let lightingTween = null;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#89c7e2');
@@ -363,6 +366,43 @@ sun.shadow.camera.right = 25;
 sun.shadow.camera.top = 25;
 sun.shadow.camera.bottom = -25;
 scene.add(sun);
+
+function applyLighting() {
+  const hour = ((Number(lightingState.timeOfDay) % 24) + 24) % 24;
+  const daylight = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
+  const dusk = Math.max(0, 1 - Math.abs(hour - 6) / 6) * 0.45 + Math.max(0, 1 - Math.abs(hour - 18) / 6) * 0.45;
+  const sky = new THREE.Color('#081326').lerp(new THREE.Color('#89c7e2'), daylight).lerp(new THREE.Color('#d88963'), Math.min(0.75, dusk));
+  scene.background.copy(sky);
+  scene.fog.color.set(lightingState.fogColor || '#a6cbdc');
+  scene.fog.near = Number(lightingState.fogNear ?? 85);
+  scene.fog.far = Math.max(scene.fog.near + 1, Number(lightingState.fogFar ?? 245));
+  hemi.color.set(lightingState.ambientColor || '#c9dcff');
+  hemi.intensity = Math.max(0, Number(lightingState.ambientIntensity) || 0) * (0.18 + daylight * 0.82);
+  sun.intensity = Math.max(0, Number(lightingState.sunIntensity) || 0) * daylight;
+  const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
+  sun.position.set(Math.cos(angle) * 24, Math.max(1.5, Math.sin(angle) * 24), 7);
+  sun.color.set(daylight > 0.2 ? '#ffffff' : '#9bb8ff');
+}
+function setTimeOfDay(hour) { lightingState.timeOfDay = Math.max(0, Math.min(24, Number(hour) || 0)); lightingTween = null; applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
+function setAmbientLight(color, intensity) { if (color !== undefined) lightingState.ambientColor = typeof color === 'number' ? '#' + color.toString(16).padStart(6,'0') : String(color); if (intensity !== undefined) lightingState.ambientIntensity = Math.max(0, Number(intensity) || 0); applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
+function setSunIntensity(value) { lightingState.sunIntensity = Math.max(0, Number(value) || 0); applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
+function setFogColor(color) { lightingState.fogColor = typeof color === 'number' ? '#' + color.toString(16).padStart(6,'0') : String(color); applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
+function tweenTimeOfDay(hour, seconds) { lightingTween = { from: lightingState.timeOfDay, to: Math.max(0, Math.min(24, Number(hour) || 0)), duration: Math.max(0.05, Number(seconds) || 1), elapsed: 0 }; }
+function updateLightingTween(delta) { if (!lightingTween) return; lightingTween.elapsed += delta; const t = Math.min(1, lightingTween.elapsed / lightingTween.duration); const smooth = t*t*(3-2*t); lightingState.timeOfDay = lightingTween.from + (lightingTween.to-lightingTween.from)*smooth; applyLighting(); if (t >= 1) { lightingTween = null; if (lightingPanelOpen) renderLightingPanel(); } }
+function renderLightingPanel() {
+  inspector.innerHTML = '<div class="panel-heading inner-heading"><span>LIGHTING</span><span style="font-size:10px;color:#7f8da2">ENVIRONMENT</span></div><div style="padding:12px;display:grid;gap:13px"><label style="display:grid;gap:6px">Time of Day <strong id="lightingTimeLabel">'+Number(lightingState.timeOfDay).toFixed(1)+':00</strong><input id="lightingTime" type="range" min="0" max="24" step="0.1" value="'+lightingState.timeOfDay+'"></label><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-hour="6">Sunrise</button><button class="btn" data-hour="12">Day</button><button class="btn" data-hour="18">Sunset</button><button class="btn" data-hour="0">Night</button></div><label style="display:grid;gap:6px">Ambient color <input id="lightingAmbientColor" type="color" value="'+lightingState.ambientColor+'"></label><label style="display:grid;gap:6px">Ambient intensity <input id="lightingAmbientIntensity" type="range" min="0" max="5" step="0.05" value="'+lightingState.ambientIntensity+'"></label><label style="display:grid;gap:6px">Sun intensity <input id="lightingSunIntensity" type="range" min="0" max="6" step="0.05" value="'+lightingState.sunIntensity+'"></label><label style="display:grid;gap:6px">Fog color <input id="lightingFogColor" type="color" value="'+lightingState.fogColor+'"></label><label style="display:grid;gap:6px">Fog near <input id="lightingFogNear" type="range" min="1" max="200" value="'+lightingState.fogNear+'"></label><label style="display:grid;gap:6px">Fog far <input id="lightingFogFar" type="range" min="20" max="500" value="'+lightingState.fogFar+'"></label><button class="btn primary" id="lightingSave">Save Lighting</button><small style="color:#929292">Lighting settings are saved with the scene and can also be changed from Lua scripts.</small></div>';
+  inspector.querySelector('#lightingTime').addEventListener('input',e=>{lightingState.timeOfDay=Number(e.target.value);lightingTween=null;applyLighting();inspector.querySelector('#lightingTimeLabel').textContent=lightingState.timeOfDay.toFixed(1)+':00';});
+  inspector.querySelectorAll('[data-hour]').forEach(b=>b.addEventListener('click',()=>setTimeOfDay(b.dataset.hour)));
+  inspector.querySelector('#lightingAmbientColor').addEventListener('input',e=>setAmbientLight(e.target.value));
+  inspector.querySelector('#lightingAmbientIntensity').addEventListener('input',e=>{lightingState.ambientIntensity=Number(e.target.value);applyLighting();});
+  inspector.querySelector('#lightingSunIntensity').addEventListener('input',e=>setSunIntensity(e.target.value));
+  inspector.querySelector('#lightingFogColor').addEventListener('input',e=>setFogColor(e.target.value));
+  inspector.querySelector('#lightingFogNear').addEventListener('input',e=>{lightingState.fogNear=Number(e.target.value);applyLighting();});
+  inspector.querySelector('#lightingFogFar').addEventListener('input',e=>{lightingState.fogFar=Number(e.target.value);applyLighting();});
+  inspector.querySelector('#lightingSave').addEventListener('click',()=>{saveScene();showToast('Lighting saved with scene');});
+}
+document.getElementById('lightingTreeRow').addEventListener('click',()=>{lightingPanelOpen=true;document.getElementById('propertiesPane').classList.remove('hidden');document.getElementById('propertiesTab').classList.add('active');renderLightingPanel();});
+document.getElementById('lightingTreeRow').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();document.getElementById('lightingTreeRow').click();}});
 
 function makeBaseplateTexture() {
   const canvas = document.createElement('canvas');
@@ -512,7 +552,7 @@ function serializeObject(object) {
   };
 }
 function serializeScene() {
-  return { version: 1, title: 'Untitled Place', objects: objects.map(serializeObject) };
+  return { version: 1, title: 'Untitled Place', lighting: { ...lightingState }, objects: objects.map(serializeObject) };
 }
 function recordHistory() {
   const snapshot = JSON.stringify(serializeScene());
@@ -523,6 +563,7 @@ function recordHistory() {
   historyIndex = history.length - 1;
 }
 function restoreScene(data) {
+  if (data.lighting && typeof data.lighting === 'object') { lightingState = { ...lightingState, ...data.lighting }; applyLighting(); }
   transform.detach();
   selected = null;
   objects.forEach(o => {
@@ -597,6 +638,7 @@ function selectObject(object) {
   updateCounters();
 }
 function buildInspector() {
+  if (lightingPanelOpen) { renderLightingPanel(); return; }
   if (!selected) return;
   inspector.innerHTML = '';
   const nameSection = document.createElement('div');
@@ -810,7 +852,8 @@ document.getElementById('luaRun').addEventListener('click', async () => {
     const result = await runLuaScript(luaCode.value, {
       object: luaEditorTarget,
       log: message => { luaOutput.textContent = String(message).slice(0, 180); console.log('[PINKORI Lua]', message); },
-      wait: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(Number(ms) || 0, 5000))))
+      wait: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(Number(ms) || 0, 5000)))),
+      lighting: { setTimeOfDay, setAmbientLight, setSunIntensity, setFogColor, tweenTimeOfDay }
     });
     luaOutput.textContent = result || 'Script finished';
     refreshExplorer();
@@ -1253,6 +1296,7 @@ function updateEditorCamera(delta) {
 
 function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
+  updateLightingTween(delta);
   if (isPlaying) updatePlayer(delta);
   else updateEditorCamera(delta);
   if (!isPlaying) orbit.update();
