@@ -318,7 +318,7 @@ let currentProjectName = 'Place1';
 let currentProjectHandle = null;
 let currentProjectPassword = null;
 const PROJECT_ENCRYPTED_PREFIX = 'PINKORI_ENCRYPTED_V1\n';
-let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245 };
+let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245, autoCycle: true, cycleMinutes: 20 };
 let lightingTween = null;
 
 const scene = new THREE.Scene();
@@ -379,10 +379,33 @@ function setAmbientLight(color, intensity) { if (color !== undefined) lightingSt
 function setSunIntensity(value) { lightingState.sunIntensity = Math.max(0, Number(value) || 0); applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
 function setFogColor(color) { lightingState.fogColor = typeof color === 'number' ? '#' + color.toString(16).padStart(6,'0') : String(color); applyLighting(); if (lightingPanelOpen) renderLightingPanel(); }
 function tweenTimeOfDay(hour, seconds) { lightingTween = { from: lightingState.timeOfDay, to: Math.max(0, Math.min(24, Number(hour) || 0)), duration: Math.max(0.05, Number(seconds) || 1), elapsed: 0 }; }
+function updateDayNightCycle(delta) {
+  if (!lightingState.autoCycle || lightingTween) return;
+  const cycleMinutes = Math.max(1, Number(lightingState.cycleMinutes) || 20);
+  lightingState.timeOfDay = (Number(lightingState.timeOfDay) + delta * 24 / (cycleMinutes * 60)) % 24;
+  applyLighting();
+  if (lightingPanelOpen) {
+    lightingPanelRefreshTimer += delta;
+    if (lightingPanelRefreshTimer >= 1) {
+      lightingPanelRefreshTimer = 0;
+      const slider = inspector.querySelector('#lightingTime');
+      const label = inspector.querySelector('#lightingTimeLabel');
+      if (slider && document.activeElement !== slider) slider.value = lightingState.timeOfDay;
+      if (label) label.textContent = formatLightingTime(lightingState.timeOfDay);
+    }
+  }
+}
+function formatLightingTime(hour) {
+  const totalMinutes = Math.floor((((Number(hour) % 24) + 24) % 24) * 60);
+  return String(Math.floor(totalMinutes / 60)).padStart(2, '0') + ':' + String(totalMinutes % 60).padStart(2, '0');
+}
+let lightingPanelRefreshTimer = 0;
 function updateLightingTween(delta) { if (!lightingTween) return; lightingTween.elapsed += delta; const t = Math.min(1, lightingTween.elapsed / lightingTween.duration); const smooth = t*t*(3-2*t); lightingState.timeOfDay = lightingTween.from + (lightingTween.to-lightingTween.from)*smooth; applyLighting(); if (t >= 1) { lightingTween = null; if (lightingPanelOpen) renderLightingPanel(); } }
 function renderLightingPanel() {
-  inspector.innerHTML = '<div class="panel-heading inner-heading"><span>LIGHTING</span><span style="font-size:10px;color:#7f8da2">ENVIRONMENT</span></div><div style="padding:12px;display:grid;gap:13px"><label style="display:grid;gap:6px">Time of Day <strong id="lightingTimeLabel">'+Number(lightingState.timeOfDay).toFixed(1)+':00</strong><input id="lightingTime" type="range" min="0" max="24" step="0.1" value="'+lightingState.timeOfDay+'"></label><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-hour="6">Sunrise</button><button class="btn" data-hour="12">Day</button><button class="btn" data-hour="18">Sunset</button><button class="btn" data-hour="0">Night</button></div><label style="display:grid;gap:6px">Ambient color <input id="lightingAmbientColor" type="color" value="'+lightingState.ambientColor+'"></label><label style="display:grid;gap:6px">Ambient intensity <input id="lightingAmbientIntensity" type="range" min="0" max="5" step="0.05" value="'+lightingState.ambientIntensity+'"></label><label style="display:grid;gap:6px">Sun intensity <input id="lightingSunIntensity" type="range" min="0" max="6" step="0.05" value="'+lightingState.sunIntensity+'"></label><label style="display:grid;gap:6px">Fog color <input id="lightingFogColor" type="color" value="'+lightingState.fogColor+'"></label><label style="display:grid;gap:6px">Fog near <input id="lightingFogNear" type="range" min="1" max="200" value="'+lightingState.fogNear+'"></label><label style="display:grid;gap:6px">Fog far <input id="lightingFogFar" type="range" min="20" max="500" value="'+lightingState.fogFar+'"></label><button class="btn primary" id="lightingSave">Save Lighting</button><small style="color:#929292">Lighting settings are saved with the scene and can also be changed from Lua scripts.</small></div>';
-  inspector.querySelector('#lightingTime').addEventListener('input',e=>{lightingState.timeOfDay=Number(e.target.value);lightingTween=null;applyLighting();inspector.querySelector('#lightingTimeLabel').textContent=lightingState.timeOfDay.toFixed(1)+':00';});
+  inspector.innerHTML = '<div class="panel-heading inner-heading"><span>LIGHTING</span><span style="font-size:10px;color:#7f8da2">ENVIRONMENT</span></div><div style="padding:12px;display:grid;gap:13px"><label style="display:flex;align-items:center;justify-content:space-between;gap:8px">Automatic Day/Night <input id="lightingAutoCycle" type="checkbox" '+(lightingState.autoCycle ? 'checked' : '')+'></label><label style="display:grid;gap:6px">Full day length <strong><span id="lightingCycleLabel">'+Number(lightingState.cycleMinutes || 20)+'</span> real minutes</strong><input id="lightingCycleMinutes" type="range" min="1" max="120" step="1" value="'+Number(lightingState.cycleMinutes || 20)+'"></label><label style="display:grid;gap:6px">Time of Day <strong id="lightingTimeLabel">'+formatLightingTime(lightingState.timeOfDay)+'</strong><input id="lightingTime" type="range" min="0" max="24" step="0.1" value="'+lightingState.timeOfDay+'"></label><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-hour="6">Sunrise</button><button class="btn" data-hour="12">Day</button><button class="btn" data-hour="18">Sunset</button><button class="btn" data-hour="0">Night</button></div><label style="display:grid;gap:6px">Ambient color <input id="lightingAmbientColor" type="color" value="'+lightingState.ambientColor+'"></label><label style="display:grid;gap:6px">Ambient intensity <input id="lightingAmbientIntensity" type="range" min="0" max="5" step="0.05" value="'+lightingState.ambientIntensity+'"></label><label style="display:grid;gap:6px">Sun intensity <input id="lightingSunIntensity" type="range" min="0" max="6" step="0.05" value="'+lightingState.sunIntensity+'"></label><label style="display:grid;gap:6px">Fog color <input id="lightingFogColor" type="color" value="'+lightingState.fogColor+'"></label><label style="display:grid;gap:6px">Fog near <input id="lightingFogNear" type="range" min="1" max="200" value="'+lightingState.fogNear+'"></label><label style="display:grid;gap:6px">Fog far <input id="lightingFogFar" type="range" min="20" max="500" value="'+lightingState.fogFar+'"></label><button class="btn primary" id="lightingSave">Save Lighting</button><small style="color:#929292">A full day/night cycle runs automatically. Lighting settings are saved with the scene and can also be changed from Lua scripts.</small></div>';
+  inspector.querySelector('#lightingAutoCycle').addEventListener('change',e=>{lightingState.autoCycle=e.target.checked;lightingTween=null;});
+  inspector.querySelector('#lightingCycleMinutes').addEventListener('input',e=>{lightingState.cycleMinutes=Number(e.target.value);inspector.querySelector('#lightingCycleLabel').textContent=String(lightingState.cycleMinutes);});
+  inspector.querySelector('#lightingTime').addEventListener('input',e=>{lightingState.timeOfDay=Number(e.target.value);lightingTween=null;applyLighting();inspector.querySelector('#lightingTimeLabel').textContent=formatLightingTime(lightingState.timeOfDay);});
   inspector.querySelectorAll('[data-hour]').forEach(b=>b.addEventListener('click',()=>setTimeOfDay(b.dataset.hour)));
   inspector.querySelector('#lightingAmbientColor').addEventListener('input',e=>setAmbientLight(e.target.value));
   inspector.querySelector('#lightingAmbientIntensity').addEventListener('input',e=>{lightingState.ambientIntensity=Number(e.target.value);applyLighting();});
@@ -1477,6 +1500,7 @@ function updateEditorCamera(delta) {
 function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   updateLightingTween(delta);
+  updateDayNightCycle(delta);
   if (isPlaying) updatePlayer(delta);
   else updateEditorCamera(delta);
   if (!isPlaying) orbit.update();
