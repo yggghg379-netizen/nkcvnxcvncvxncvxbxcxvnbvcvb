@@ -61,7 +61,14 @@ class EngineInstance {
     this._destroyed = false;
     this.Changed = new LuauSignal();
     this.Touched = new LuauSignal();
-    if (parent?._children) parent._children.push(this);
+    this.ChildAdded = new LuauSignal();
+    this.ChildRemoved = new LuauSignal();
+    this.AncestryChanged = new LuauSignal();
+    this._attributes = Object.create(null);
+    if (parent?._children) {
+      parent._children.push(this);
+      parent.ChildAdded?.Fire(this);
+    }
   }
   _changed(property) {
     this.Changed.Fire(property);
@@ -75,9 +82,21 @@ class EngineInstance {
   }
   get Parent() { return this._parent; }
   set Parent(value) {
-    if (this._parent?._children) this._parent._children = this._parent._children.filter(child => child !== this);
-    this._parent = value || null;
-    if (this._parent?._children && !this._parent._children.includes(this)) this._parent._children.push(this);
+    const nextParent = value || null;
+    if (nextParent === this._parent) return;
+    if (nextParent === this || (nextParent && this.GetDescendants().includes(nextParent))) {
+      throw new Error('Cannot create a cyclic Instance hierarchy');
+    }
+    const previousParent = this._parent;
+    if (previousParent?._children) {
+      previousParent._children = previousParent._children.filter(child => child !== this);
+      previousParent.ChildRemoved?.Fire(this);
+    }
+    this._parent = nextParent;
+    if (this._parent?._children && !this._parent._children.includes(this)) {
+      this._parent._children.push(this);
+      this._parent.ChildAdded?.Fire(this);
+    }
     if (this._mesh && this._parent?.ClassName === 'Workspace') this._engine?.attachPart?.(this._mesh);
     else if (!this._mesh && this._parent?.ClassName === 'Workspace' && ['Part','SpawnLocation','Sphere','Cylinder','Cone','Plane'].includes(this.ClassName)) {
       this._mesh = this._engine?.createPart?.({
@@ -90,6 +109,7 @@ class EngineInstance {
       }) || null;
       this._applyMeshProperties();
     }
+    this.AncestryChanged.Fire(this, this._parent);
     this._changed('Parent');
   }
   get Position() {
@@ -141,10 +161,71 @@ class EngineInstance {
     visit(this);
     return result;
   }
-  FindFirstChild(name) { return this._children.find(child => child.Name === String(name)) || null; }
-  WaitForChild(name) {
-    const found = this.FindFirstChild(name);
-    return Promise.resolve(found);
+  FindFirstChild(name, recursive = false) {
+    const target = String(name);
+    const direct = this._children.find(child => child.Name === target);
+    if (direct || !recursive) return direct || null;
+    for (const child of this._children) {
+      const found = child.FindFirstChild(target, true);
+      if (found) return found;
+    }
+    return null;
+  }
+  FindFirstChildWhichIsA(className, recursive = false) {
+    const target = String(className);
+    const matches = child => child.IsA(target);
+    const direct = this._children.find(matches);
+    if (direct || !recursive) return direct || null;
+    for (const child of this._children) {
+      if (matches(child)) return child;
+      const found = child.FindFirstChildWhichIsA(target, true);
+      if (found) return found;
+    }
+    return null;
+  }
+  IsA(className) {
+    const target = String(className);
+    if (this.ClassName === target) return true;
+    if (target === 'Instance') return true;
+    if (['Part','SpawnLocation','Sphere','Cylinder','Cone','Plane'].includes(this.ClassName)) {
+      return target === 'BasePart' || target === 'PVInstance';
+    }
+    if (['Folder','Model'].includes(this.ClassName)) return target === 'Instance';
+    return false;
+  }
+  GetFullName() {
+    const names = [];
+    let current = this;
+    while (current) { names.unshift(current.Name); current = current.Parent; }
+    return names.join('.');
+  }
+  IsDescendantOf(ancestor) {
+    let current = this.Parent;
+    while (current) {
+      if (current === ancestor) return true;
+      current = current.Parent;
+    }
+    return false;
+  }
+  WaitForChild(name, timeoutSeconds) {
+    const target = String(name);
+    const found = this.FindFirstChild(target);
+    if (found) return Promise.resolve(found);
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const connection = this.ChildAdded.Connect(child => {
+        if (child.Name !== target) return;
+        connection.Disconnect();
+        if (timer !== null) clearTimeout(timer);
+        resolve(child);
+      });
+      if (Number.isFinite(Number(timeoutSeconds)) && Number(timeoutSeconds) > 0) {
+        timer = setTimeout(() => {
+          connection.Disconnect();
+          reject(new Error('WaitForChild timed out: ' + target));
+        }, Math.min(Number(timeoutSeconds) * 1000, 30000));
+      }
+    });
   }
   GetPropertyChangedSignal(property) {
     const signal = new LuauSignal();
@@ -152,14 +233,30 @@ class EngineInstance {
     signal._sourceConnection = connection;
     return signal;
   }
+  SetAttribute(name, value) {
+    const key = String(name);
+    if (value === undefined) delete this._attributes[key];
+    else this._attributes[key] = value;
+    this._changed('Attributes');
+  }
+  GetAttribute(name) { return this._attributes[String(name)] ?? null; }
+  GetAttributes() { return { ...this._attributes }; }
+  ClearAllChildren() {
+    for (const child of [...this._children]) child.Destroy();
+  }
   Destroy() {
     if (this._destroyed) return;
     this._destroyed = true;
     for (const child of [...this._children]) child.Destroy();
-    if (this._parent?._children) this._parent._children = this._parent._children.filter(child => child !== this);
+    const previousParent = this._parent;
+    if (previousParent?._children) {
+      previousParent._children = previousParent._children.filter(child => child !== this);
+      previousParent.ChildRemoved?.Fire(this);
+    }
     if (this._mesh) this._engine?.removePart?.(this._mesh);
     this._parent = null;
     this._children = [];
+    this.AncestryChanged.Fire(this, null);
     this._changed('Destroy');
   }
   _applyMeshProperties() {
