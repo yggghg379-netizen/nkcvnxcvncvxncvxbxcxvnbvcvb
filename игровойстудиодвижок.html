@@ -1069,12 +1069,25 @@ document.getElementById('viewMenu').addEventListener('click', () => {
   if (action === 'reset') resetCamera();
 });
 
-function saveScene() {
-  try {
-    localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(serializeScene()));
-    setStatus('Saved locally');
-    showToast('Project autosaved in this browser');
-  } catch (error) { showToast('Could not save: browser storage is unavailable'); }
+async function saveScene() {
+  const data = serializeScene();
+  try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(data)); }
+  catch (error) { showToast('Browser autosave is unavailable'); }
+  if (currentProjectHandle) {
+    try {
+      const writable = await currentProjectHandle.createWritable();
+      await writable.write(JSON.stringify(data, null, 2));
+      await writable.close();
+      setStatus('Saved to ' + currentProjectHandle.name);
+      showToast('Project saved');
+      return;
+    } catch (error) {
+      console.error('Project file save failed:', error);
+      showToast('Could not write project file. Use Save As.');
+      return;
+    }
+  }
+  await saveProjectFile();
 }
 function downloadProjectFile(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/vnd.pinkori.project+json' });
