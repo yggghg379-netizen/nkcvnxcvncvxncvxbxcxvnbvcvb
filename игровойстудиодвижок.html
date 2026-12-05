@@ -571,6 +571,13 @@ function createPrimitive(type, options = {}) {
   if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
   mesh.userData.collectible = !!options.collectible;
   mesh.userData.itemDisplayName = options.itemDisplayName || mesh.name;
+  mesh.userData.anchored = options.anchored !== undefined ? !!options.anchored : true;
+  mesh.userData.canCollide = options.canCollide !== undefined ? !!options.canCollide : true;
+  mesh.userData.mass = Math.max(0.05, Number(options.mass) || 1);
+  mesh.userData.friction = THREE.MathUtils.clamp(Number(options.friction ?? 0.7), 0, 1);
+  mesh.userData.bounciness = THREE.MathUtils.clamp(Number(options.bounciness) || 0, 0, 1);
+  mesh.userData.physicsVelocity = new THREE.Vector3(...(options.linearVelocity || [0,0,0]));
+  mesh.userData.physicsAngularVelocity = new THREE.Vector3(...(options.angularVelocity || [0,0,0]));
   if (options.color) mesh.material.color.set(options.color);
   if (options.opacity !== undefined) {
     mesh.material.transparent = options.opacity < 1;
@@ -595,7 +602,14 @@ function serializeObject(object) {
     visible: object.visible,
     luaScript: object.userData.luaScript || '',
     collectible: !!object.userData.collectible,
-    itemDisplayName: object.userData.itemDisplayName || object.name
+    itemDisplayName: object.userData.itemDisplayName || object.name,
+    anchored: object.userData.anchored !== false,
+    canCollide: object.userData.canCollide !== false,
+    mass: Number(object.userData.mass) || 1,
+    friction: Number.isFinite(Number(object.userData.friction)) ? Number(object.userData.friction) : 0.7,
+    bounciness: Number(object.userData.bounciness) || 0,
+    linearVelocity: object.userData.physicsVelocity?.toArray() || [0,0,0],
+    angularVelocity: object.userData.physicsAngularVelocity?.toArray() || [0,0,0]
   };
 }
 function setProjectName(name) {
@@ -709,11 +723,25 @@ function buildInspector() {
   appearance.className = 'inspector-section';
   appearance.innerHTML = '<div class="section-title">APPEARANCE</div><div class="field"><label>Color</label><div class="color-field"><input type="color" id="propColor"><span id="colorText"></span></div></div><div class="field"><label>Opacity</label><input type="number" id="propOpacity" min="0.1" max="1" step="0.05"></div><div class="field"><label>Visible</label><input type="checkbox" id="propVisible" style="justify-self:start;accent-color:#555"></div>';
   inspector.appendChild(appearance);
+  const physicsSection = document.createElement('div'); physicsSection.className = 'inspector-section';
+  physicsSection.innerHTML = '<div class="section-title">PHYSICS</div><label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#aaa;margin:8px 0"><input id="propAnchored" type="checkbox"> Anchored</label><label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#aaa;margin:8px 0"><input id="propCanCollide" type="checkbox"> Can Collide</label><div class="field"><label>Mass</label><input id="propMass" type="number" min="0.05" max="10000" step="0.1"></div><div class="field"><label>Friction</label><input id="propFriction" type="number" min="0" max="1" step="0.05"></div><div class="field"><label>Bounciness</label><input id="propBounciness" type="number" min="0" max="1" step="0.05"></div><small style="color:#888;font-size:10px">Unanchored parts fall and collide during Play mode.</small>';
+  inspector.appendChild(physicsSection);
   const itemSection = document.createElement('div'); itemSection.className = 'inspector-section';
   itemSection.innerHTML = '<div class="section-title">INTERACTION</div><label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#aaa;margin:8px 0"><input id="propCollectible" type="checkbox"> Collectible item</label><div class="field"><label>Pickup name</label><input id="propItemName" type="text" maxlength="48"></div><small style="color:#888;font-size:10px">Press E near this object in Play mode.</small>';
   inspector.appendChild(itemSection);
   const nameInput = inspector.querySelector('#propName');
   nameInput.value = selected.name;
+  inspector.querySelector('#propAnchored').checked = selected.userData.anchored !== false;
+  inspector.querySelector('#propCanCollide').checked = selected.userData.canCollide !== false;
+  inspector.querySelector('#propMass').value = selected.userData.mass || 1;
+  inspector.querySelector('#propFriction').value = selected.userData.friction ?? 0.7;
+  inspector.querySelector('#propBounciness').value = selected.userData.bounciness || 0;
+  const updatePhysicsProperty = (id, key, min, max, fallback) => inspector.querySelector(id).addEventListener('change', event => { if (!selected) return; const value = THREE.MathUtils.clamp(Number(event.target.value) || fallback, min, max); selected.userData[key] = value; event.target.value = value; recordHistory(); });
+  inspector.querySelector('#propAnchored').addEventListener('change', event => { if (selected) { selected.userData.anchored = event.target.checked; if (event.target.checked) selected.userData.physicsVelocity?.set(0,0,0); recordHistory(); } });
+  inspector.querySelector('#propCanCollide').addEventListener('change', event => { if (selected) { selected.userData.canCollide = event.target.checked; recordHistory(); } });
+  updatePhysicsProperty('#propMass','mass',0.05,10000,1);
+  updatePhysicsProperty('#propFriction','friction',0,1,0.7);
+  updatePhysicsProperty('#propBounciness','bounciness',0,1,0);
   inspector.querySelector('#propCollectible').checked = !!selected.userData.collectible;
   inspector.querySelector('#propItemName').value = selected.userData.itemDisplayName || selected.name;
   inspector.querySelector('#propClass').value = selected.userData.type;
@@ -1510,6 +1538,44 @@ function collectNearbyItems() {
     }
   }
 }
+function getPhysicsHalfExtents(object) {
+  if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+  const size = object.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(object.scale).multiplyScalar(0.5);
+  return size.set(Math.abs(size.x), Math.abs(size.y), Math.abs(size.z));
+}
+function updatePhysicsBodies(delta) {
+  if (!isPlaying) return;
+  const bodies = objects.filter(object => object.visible && object.userData.canCollide !== false);
+  for (const body of objects) {
+    if (!body.visible || body.userData.anchored !== false) continue;
+    const velocity = body.userData.physicsVelocity || (body.userData.physicsVelocity = new THREE.Vector3());
+    const half = getPhysicsHalfExtents(body);
+    const previousBottom = body.position.y - half.y;
+    velocity.y -= 18 * delta;
+    body.position.addScaledVector(velocity, delta);
+    let landed = false;
+    if (body.position.y - half.y < 0) {
+      body.position.y = half.y;
+      velocity.y = Math.abs(velocity.y) > 1 ? Math.abs(velocity.y) * (body.userData.bounciness || 0) : 0;
+      landed = true;
+    }
+    for (const other of bodies) {
+      if (other === body || other.userData.anchored === false) continue;
+      const otherHalf = getPhysicsHalfExtents(other);
+      const overlapsXZ = Math.abs(body.position.x-other.position.x) < half.x+otherHalf.x && Math.abs(body.position.z-other.position.z) < half.z+otherHalf.z;
+      const top = other.position.y + otherHalf.y;
+      if (overlapsXZ && previousBottom >= top - 0.12 && body.position.y-half.y <= top && velocity.y <= 0) {
+        body.position.y = top + half.y;
+        velocity.y = Math.abs(velocity.y) > 1 ? Math.abs(velocity.y) * (body.userData.bounciness || 0) : 0;
+        landed = true;
+      }
+    }
+    const drag = Math.max(0, 1 - (body.userData.friction ?? 0.7) * (landed ? 8 : 0.15) * delta);
+    velocity.x *= drag; velocity.z *= drag;
+    const angular = body.userData.physicsAngularVelocity;
+    if (angular) { body.rotation.x += angular.x*delta; body.rotation.y += angular.y*delta; body.rotation.z += angular.z*delta; }
+  }
+}
 function updatePlayer(delta) {
   if (!isPlaying || !player) return;
 
@@ -1575,7 +1641,7 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   updateLightingTween(delta);
   updateDayNightCycle(delta);
-  if (isPlaying) updatePlayer(delta);
+  if (isPlaying) { updatePhysicsBodies(delta); updatePlayer(delta); }
   else updateEditorCamera(delta);
   if (!isPlaying) orbit.update();
   if (selected && !isPlaying) updateSelectionBox();
