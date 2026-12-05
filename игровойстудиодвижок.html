@@ -133,15 +133,7 @@ button{color:inherit;cursor:pointer}
 .quick-insert:hover{background:#292929}.quick-insert span{width:18px;text-align:center;color:#fff}
 .explorer-content{padding:9px;overflow:auto}.inner-heading{margin:-9px -9px 10px;padding:0 8px;height:32px}
 .right-panel{display:flex;flex-direction:column}
-.assistant-header{height:35px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 11px;background:#171717;border-bottom:1px solid #383838;color:#ddd;font-size:11px}
-.assistant-header button{background:transparent;border:0;color:#888;font-size:17px}
 .right-tabs .side-tab{font-size:11px}
-.assistant-pane{flex:1;min-height:0;display:flex;flex-direction:column;padding:13px 12px;position:relative;background:#141414}
-.assistant-title{font-size:13px;color:#ddd;padding:3px 0 12px;border-bottom:1px solid #303030}
-.assistant-title span{color:#888;margin-left:4px}
-.assistant-message{padding:17px 2px;color:#a7a7a7;font-size:11px;line-height:1.55}
-.assistant-input{margin-top:auto;min-height:76px;border:1px solid #404040;border-radius:12px;background:#191919;display:flex;align-items:flex-end;justify-content:space-between;padding:11px;color:#777;font-size:11px}
-.assistant-input button{height:25px;width:25px;background:#333;border:0;border-radius:6px;color:#aaa}
 .properties-pane{padding:9px;overflow:auto}.properties-pane>.panel-body{padding:0;overflow:visible}
 .view-cube{position:absolute;top:17px;right:16px;z-index:3;display:flex;flex-direction:column;gap:2px}
 .view-cube button{height:24px;min-width:42px;border:1px solid #666;background:#dedede;color:#414141;border-radius:4px;font-size:8px;font-weight:700;box-shadow:0 2px 6px #0004}
@@ -258,16 +250,9 @@ button{color:inherit;cursor:pointer}
     </div>
   </section>
   <aside class="panel right-panel">
-    <div class="assistant-header"><span>Assistant</span><button type="button" id="assistantClose">×</button></div>
     <div class="side-tabs right-tabs">
-      <button class="side-tab active" id="assistantTab">Assistant</button>
-      <button class="side-tab" id="propertiesTab">Properties</button>
+      <button class="side-tab active" id="propertiesTab">Properties</button>
     </div>
-    <section class="assistant-pane" id="assistantPane">
-      <div class="assistant-title">New chat <span>⌄</span></div>
-      <div class="assistant-message">Welcome to PINKORI Studio.<br><br>The assistant panel is part of the test interface. Editing tools are available in the ribbon and Toolbox.</div>
-      <div class="assistant-input"><span>Ask about your project…</span><button disabled>↑</button></div>
-    </section>
     <section class="panel-body properties-pane hidden" id="propertiesPane">
       <div class="panel-heading inner-heading"><span>PROPERTIES</span><span id="selectedType" style="font-size:10px;color:#7f8da2;font-weight:500"></span></div>
       <div class="panel-body" id="inspector"><div class="empty-inspector"><div class="empty-icon">◇</div>Select an object in the scene or Explorer to edit its properties.</div></div>
@@ -980,20 +965,15 @@ function switchLeftTab(tab) {
   document.getElementById('explorerTab').classList.toggle('active', !toolbox);
 }
 function switchRightTab(tab) {
-  const assistant = tab === 'assistant';
-  document.getElementById('assistantPane').classList.toggle('hidden', !assistant);
-  document.getElementById('propertiesPane').classList.toggle('hidden', assistant);
-  document.getElementById('assistantTab').classList.toggle('active', assistant);
-  document.getElementById('propertiesTab').classList.toggle('active', !assistant);
+  document.getElementById('propertiesPane').classList.remove('hidden');
+  document.getElementById('propertiesTab').classList.add('active');
 }
 document.getElementById('toolboxTab').addEventListener('click', () => switchLeftTab('toolbox'));
 document.getElementById('explorerTab').addEventListener('click', () => switchLeftTab('explorer'));
 document.getElementById('toolboxToggle').addEventListener('click', () => switchLeftTab('toolbox'));
 document.getElementById('explorerToggle').addEventListener('click', () => switchLeftTab('explorer'));
-document.getElementById('assistantTab').addEventListener('click', () => switchRightTab('assistant'));
 document.getElementById('propertiesTab').addEventListener('click', () => switchRightTab('properties'));
 document.getElementById('propertiesToggle').addEventListener('click', () => switchRightTab('properties'));
-document.getElementById('assistantClose').addEventListener('click', () => switchRightTab('properties'));
 document.getElementById('toolboxSearch').addEventListener('input', event => {
   const query = event.target.value.trim().toLowerCase();
   document.querySelectorAll('.asset-tile').forEach(tile => tile.classList.toggle('hidden', !tile.textContent.toLowerCase().includes(query)));
@@ -1004,9 +984,9 @@ document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListen
 }));
 document.getElementById('testMenu').addEventListener('click', () => isPlaying ? stopPlay() : startPlay());
 document.getElementById('windowMenu').addEventListener('click', () => {
-  const choice = prompt('Type: toolbox, explorer, assistant, or properties');
+  const choice = prompt('Type: toolbox, explorer, or properties');
   if (choice === 'toolbox' || choice === 'explorer') switchLeftTab(choice);
-  if (choice === 'assistant' || choice === 'properties') switchRightTab(choice);
+  if (choice === 'properties') switchRightTab(choice);
 });
 document.getElementById('helpMenu').addEventListener('click', () => showToast('WASD camera · 1–4 tools · Ctrl+Z undo · Play to test'));
 document.getElementById('viewCube').querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
