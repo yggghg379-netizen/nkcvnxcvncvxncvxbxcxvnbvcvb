@@ -96,10 +96,10 @@ button{color:inherit;cursor:pointer}
 .toast.show{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;font-size:13px;z-index:2;background:#101010}
 .hidden{display:none!important}
-#pickupNotice{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:none;align-items:center;gap:10px;min-width:190px;padding:10px 16px;background:#171717ed;border:1px solid #666;border-radius:9px;z-index:25;pointer-events:none}
+#pickupNotice{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);display:none;align-items:center;gap:10px;min-width:190px;padding:10px 16px;background:#171717ed;border:1px solid #666;border-radius:9px;z-index:25;pointer-events:none}
 #pickupNotice.show{display:flex}.pickup-icon{width:30px;height:30px;display:grid;place-items:center;background:#303030;border-radius:6px;font-size:18px}
 #pickupNotice strong{display:block;font-size:12px;color:#fff}#pickupNotice small{display:block;color:#aaa;font-size:10px}
-#gameHud{position:absolute;inset:0;z-index:15;pointer-events:none;display:none}.runtime-ui{position:absolute;box-sizing:border-box;pointer-events:auto;overflow:hidden}
+#gameHud{position:fixed;inset:0;z-index:15;pointer-events:none;display:none}.runtime-ui{position:absolute;box-sizing:border-box;pointer-events:auto;overflow:hidden}
 #uiEditor{position:fixed;inset:0;z-index:80;background:#000b;display:none;place-items:center}#uiEditor.open{display:grid}
 .ui-window{width:min(1100px,96vw);height:min(760px,92vh);background:#151515;border:1px solid #444;border-radius:10px;display:grid;grid-template-rows:48px minmax(0,1fr) 42px;overflow:hidden}
 .ui-head,.ui-foot{display:flex;align-items:center;gap:9px;padding:0 13px;background:#202020;border-bottom:1px solid #383838}
