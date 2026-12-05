@@ -56,8 +56,13 @@ class EngineInstance {
     this._color = existingMesh?.material?.color ? '#' + existingMesh.material.color.getHexString() : '#4d91ff';
     this._transparency = existingMesh?.material?.opacity !== undefined ? 1 - existingMesh.material.opacity : 0;
     this._visible = existingMesh?.visible !== false;
-    this._anchored = true;
-    this._canCollide = true;
+    this._anchored = existingMesh?.userData?.anchored !== false;
+    this._canCollide = existingMesh?.userData?.canCollide !== false;
+    this._mass = Math.max(0.05, Number(existingMesh?.userData?.mass) || 1);
+    this._friction = Math.max(0, Math.min(1, Number(existingMesh?.userData?.friction ?? 0.7)));
+    this._bounciness = Math.max(0, Math.min(1, Number(existingMesh?.userData?.bounciness) || 0));
+    this._linearVelocity = { X: existingMesh?.userData?.physicsVelocity?.x || 0, Y: existingMesh?.userData?.physicsVelocity?.y || 0, Z: existingMesh?.userData?.physicsVelocity?.z || 0 };
+    this._angularVelocity = { X: existingMesh?.userData?.physicsAngularVelocity?.x || 0, Y: existingMesh?.userData?.physicsAngularVelocity?.y || 0, Z: existingMesh?.userData?.physicsAngularVelocity?.z || 0 };
     this._destroyed = false;
     this.Changed = new LuauSignal();
     this.Touched = new LuauSignal();
@@ -144,9 +149,21 @@ class EngineInstance {
     this._changed('Transparency');
   }
   get Anchored() { return this._anchored; }
-  set Anchored(value) { this._anchored = Boolean(value); this._changed('Anchored'); }
+  set Anchored(value) { this._anchored = Boolean(value); if (this._mesh) { this._mesh.userData.anchored = this._anchored; if (this._anchored) this.AssemblyLinearVelocity = { X: 0, Y: 0, Z: 0 }; } this._changed('Anchored'); }
   get CanCollide() { return this._canCollide; }
-  set CanCollide(value) { this._canCollide = Boolean(value); this._changed('CanCollide'); }
+  set CanCollide(value) { this._canCollide = Boolean(value); if (this._mesh) this._mesh.userData.canCollide = this._canCollide; this._changed('CanCollide'); }
+  get Mass() { return this._mass; }
+  set Mass(value) { this._mass = Math.max(0.05, Number(value) || 1); if (this._mesh) this._mesh.userData.mass = this._mass; this._changed('Mass'); }
+  get Friction() { return this._friction; }
+  set Friction(value) { this._friction = clamp(value, 0, 1); if (this._mesh) this._mesh.userData.friction = this._friction; this._changed('Friction'); }
+  get Bounciness() { return this._bounciness; }
+  set Bounciness(value) { this._bounciness = clamp(value, 0, 1); if (this._mesh) this._mesh.userData.bounciness = this._bounciness; this._changed('Bounciness'); }
+  get AssemblyLinearVelocity() { if (this._mesh?.userData?.physicsVelocity) { const v=this._mesh.userData.physicsVelocity; return { X:v.x,Y:v.y,Z:v.z }; } return { ...this._linearVelocity }; }
+  set AssemblyLinearVelocity(value) { this._linearVelocity = { X:Number(value?.X ?? value?.x)||0,Y:Number(value?.Y ?? value?.y)||0,Z:Number(value?.Z ?? value?.z)||0 }; if (this._mesh) { const v=this._mesh.userData.physicsVelocity; if (v?.set) v.set(this._linearVelocity.X,this._linearVelocity.Y,this._linearVelocity.Z); else this._mesh.userData.physicsVelocity = {x:this._linearVelocity.X,y:this._linearVelocity.Y,z:this._linearVelocity.Z}; } this._changed('AssemblyLinearVelocity'); }
+  get AssemblyAngularVelocity() { if (this._mesh?.userData?.physicsAngularVelocity) { const v=this._mesh.userData.physicsAngularVelocity; return { X:v.x,Y:v.y,Z:v.z }; } return { ...this._angularVelocity }; }
+  set AssemblyAngularVelocity(value) { this._angularVelocity = { X:Number(value?.X ?? value?.x)||0,Y:Number(value?.Y ?? value?.y)||0,Z:Number(value?.Z ?? value?.z)||0 }; if (this._mesh) { const v=this._mesh.userData.physicsAngularVelocity; if (v?.set) v.set(this._angularVelocity.X,this._angularVelocity.Y,this._angularVelocity.Z); else this._mesh.userData.physicsAngularVelocity = {x:this._angularVelocity.X,y:this._angularVelocity.Y,z:this._angularVelocity.Z}; } this._changed('AssemblyAngularVelocity'); }
+  ApplyImpulse(impulse) { const mass=Math.max(0.05,this.Mass); const current=this.AssemblyLinearVelocity; this.AssemblyLinearVelocity={X:current.X+(Number(impulse?.X ?? impulse?.x)||0)/mass,Y:current.Y+(Number(impulse?.Y ?? impulse?.y)||0)/mass,Z:current.Z+(Number(impulse?.Z ?? impulse?.z)||0)/mass}; }
+  GetMass() { return this.Mass; }
   get Visible() { return this._mesh ? this._mesh.visible : this._visible; }
   set Visible(value) {
     this._visible = Boolean(value);
@@ -275,6 +292,13 @@ class EngineInstance {
       this._mesh.material.transparent = this._transparency > 0;
       this._mesh.material.opacity = 1 - this._transparency;
     }
+    this._mesh.userData.anchored = this._anchored;
+    this._mesh.userData.canCollide = this._canCollide;
+    this._mesh.userData.mass = this._mass;
+    this._mesh.userData.friction = this._friction;
+    this._mesh.userData.bounciness = this._bounciness;
+    if (this._mesh.userData.physicsVelocity?.set) this._mesh.userData.physicsVelocity.set(this._linearVelocity.X,this._linearVelocity.Y,this._linearVelocity.Z);
+    if (this._mesh.userData.physicsAngularVelocity?.set) this._mesh.userData.physicsAngularVelocity.set(this._angularVelocity.X,this._angularVelocity.Y,this._angularVelocity.Z);
   }
 }
 
