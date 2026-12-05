@@ -4,7 +4,7 @@ let runtimeModulePromise;
 
 async function loadRuntime() {
   if (!runtimeModulePromise) {
-    runtimeModulePromise = import('https://cdn.jsdelivr.net/gh/xNasuni/luau-web@v1.5.1/dist/luauweb.min.js');
+    runtimeModulePromise = import('https://cdn.jsdelivr.net/npm/luau-web@1.5.1/dist/luauweb.min.js');
   }
   return runtimeModulePromise;
 }
