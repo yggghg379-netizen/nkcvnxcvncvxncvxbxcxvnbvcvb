@@ -96,6 +96,23 @@ button{color:inherit;cursor:pointer}
 .toast.show{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;font-size:13px;z-index:2;background:#101010}
 .hidden{display:none!important}
+#pickupNotice{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:none;align-items:center;gap:10px;min-width:190px;padding:10px 16px;background:#171717ed;border:1px solid #666;border-radius:9px;z-index:25;pointer-events:none}
+#pickupNotice.show{display:flex}.pickup-icon{width:30px;height:30px;display:grid;place-items:center;background:#303030;border-radius:6px;font-size:18px}
+#pickupNotice strong{display:block;font-size:12px;color:#fff}#pickupNotice small{display:block;color:#aaa;font-size:10px}
+#gameHud{position:absolute;inset:0;z-index:15;pointer-events:none;display:none}.runtime-ui{position:absolute;box-sizing:border-box;pointer-events:auto;overflow:hidden}
+#uiEditor{position:fixed;inset:0;z-index:80;background:#000b;display:none;place-items:center}#uiEditor.open{display:grid}
+.ui-window{width:min(1100px,96vw);height:min(760px,92vh);background:#151515;border:1px solid #444;border-radius:10px;display:grid;grid-template-rows:48px minmax(0,1fr) 42px;overflow:hidden}
+.ui-head,.ui-foot{display:flex;align-items:center;gap:9px;padding:0 13px;background:#202020;border-bottom:1px solid #383838}
+.ui-head span{color:#999;font-size:11px}.ui-body{min-height:0;display:grid;grid-template-columns:180px minmax(250px,1fr) 220px}
+.ui-tools,.ui-props{padding:10px;overflow:auto;background:#191919}.ui-tools{border-right:1px solid #383838}.ui-props{border-left:1px solid #383838}
+.ui-tools button{width:100%;margin:3px 0;text-align:left;background:#252525;border:1px solid #444;border-radius:5px;padding:8px;color:#eee}
+.ui-stage-wrap{padding:14px;min-width:0;min-height:0;display:grid;place-items:center;background:#0b0b0b}
+#uiStage{position:relative;width:100%;height:100%;max-width:760px;max-height:430px;background:linear-gradient(135deg,#27313b,#121820);border:1px solid #555;overflow:hidden}
+.ui-stage-item{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:pre-wrap}
+.ui-stage-item.selected{outline:2px solid #fff;outline-offset:1px}
+.ui-props label{display:grid;gap:4px;margin:9px 0;color:#aaa;font-size:10px}.ui-props input{width:100%;min-width:0;background:#0d0d0d;border:1px solid #444;border-radius:4px;padding:6px;color:#eee}
+.ui-foot{justify-content:space-between;border-top:1px solid #383838;border-bottom:0}.ui-foot button{border:1px solid #444;background:#292929;color:#eee;border-radius:5px;padding:7px 12px}.ui-foot .primary{background:#246bff;border-color:#246bff}
+@media(max-width:760px){.ui-body{grid-template-columns:125px minmax(150px,1fr) 155px}.ui-tools,.ui-props{padding:6px}}
 
 .studio-ribbon{display:grid;grid-template-rows:25px 42px;min-width:0;background:#111;border-bottom:1px solid #383838}
 .studio-tabs{display:flex;align-items:stretch;gap:3px;padding:0 12px;border-bottom:1px solid #303030;background:#171717}
@@ -194,6 +211,8 @@ button{color:inherit;cursor:pointer}
     </div>
     <div class="tool-group">
       <button class="ribbon-action" id="addPartBtn">▰<small>Part</small></button>
+      <button class="ribbon-action" id="addPickupBtn">◇<small>Pickup</small></button>
+      <button class="ribbon-action" id="openUiEditor">▣<small>UI Editor</small></button>
       <button class="ribbon-action" id="addMoreBtn">▥<small>More</small></button>
       <button class="ribbon-action" type="button" id="terrainBtn">▦<small>Terrain</small></button>
       <button class="ribbon-action" type="button" id="spawnBtn">⌖<small>Spawn</small></button>
@@ -274,6 +293,9 @@ button{color:inherit;cursor:pointer}
   <div class="separator"></div>
   <button data-action="delete" class="danger">Delete　Del</button>
 </div>
+<div id="pickupNotice"><span class="pickup-icon">＋</span><span><strong id="pickupItemName">Item</strong><small>Added to inventory</small></span></div>
+<div id="gameHud"></div>
+<div id="uiEditor"><section class="ui-window"><header class="ui-head"><strong>UI Editor</strong><span>Design the interface shown in Play mode</span></header><div class="ui-body"><aside class="ui-tools"><b>ADD ELEMENT</b><button data-ui-add="Frame">▧ Frame / Panel</button><button data-ui-add="Text">T Text Label</button><button data-ui-add="Button">▣ Button</button><button data-ui-add="Image">▣ Image</button><hr><button id="uiDelete">Delete selected</button></aside><div class="ui-stage-wrap"><div id="uiStage"></div></div><aside class="ui-props"><b>PROPERTIES</b><div id="uiProps"><p style="color:#888;font-size:11px">Select an element.</p></div></aside></div><footer class="ui-foot"><span style="color:#999;font-size:10px">Positions and sizes are percentages.</span><span><button id="uiClose">Close</button> <button class="primary" id="uiSave">Save UI</button></span></footer></section></div>
 <div class="lua-editor" id="luaEditor">
   <section class="lua-window">
     <header class="lua-head"><strong>Script</strong><span>Luau</span><span id="luaObjectName"></span></header>
@@ -320,6 +342,9 @@ let currentProjectPassword = null;
 const PROJECT_ENCRYPTED_PREFIX = 'PINKORI_ENCRYPTED_V1\n';
 let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245, autoCycle: true, cycleMinutes: 20 };
 let lightingTween = null;
+let uiItems = [];
+let selectedUiId = null;
+let collectedItemIds = new Set();
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#89c7e2');
@@ -540,6 +565,8 @@ function createPrimitive(type, options = {}) {
   if (options.scale) mesh.scale.fromArray(options.scale);
   if (options.visible === false) mesh.visible = false;
   if (typeof options.luaScript === 'string') mesh.userData.luaScript = options.luaScript;
+  mesh.userData.collectible = !!options.collectible;
+  mesh.userData.itemDisplayName = options.itemDisplayName || mesh.name;
   if (options.color) mesh.material.color.set(options.color);
   if (options.opacity !== undefined) {
     mesh.material.transparent = options.opacity < 1;
@@ -562,7 +589,9 @@ function serializeObject(object) {
     color: '#' + object.material.color.getHexString(),
     opacity: object.material.opacity,
     visible: object.visible,
-    luaScript: object.userData.luaScript || ''
+    luaScript: object.userData.luaScript || '',
+    collectible: !!object.userData.collectible,
+    itemDisplayName: object.userData.itemDisplayName || object.name
   };
 }
 function setProjectName(name) {
@@ -571,7 +600,7 @@ function setProjectName(name) {
   document.title = currentProjectName + ' — PINKORI Studio';
 }
 function serializeScene() {
-  return { format: 'PINKORI_PROJECT', version: 2, title: currentProjectName, lighting: { ...lightingState }, objects: objects.map(serializeObject) };
+  return { format: 'PINKORI_PROJECT', version: 3, title: currentProjectName, lighting: { ...lightingState }, objects: objects.map(serializeObject), uiItems: uiItems.map(item => ({...item})) };
 }
 function recordHistory() {
   const snapshot = JSON.stringify(serializeScene());
@@ -585,6 +614,8 @@ function recordHistory() {
 function restoreScene(data) {
   if (data.title) setProjectName(data.title);
   if (data.lighting && typeof data.lighting === 'object') { lightingState = { ...lightingState, ...data.lighting }; applyLighting(); }
+  uiItems = Array.isArray(data.uiItems) ? data.uiItems.map(item => ({...item})) : [];
+  selectedUiId = null;
   transform.detach();
   selected = null;
   objects.forEach(o => {
@@ -674,9 +705,16 @@ function buildInspector() {
   appearance.className = 'inspector-section';
   appearance.innerHTML = '<div class="section-title">APPEARANCE</div><div class="field"><label>Color</label><div class="color-field"><input type="color" id="propColor"><span id="colorText"></span></div></div><div class="field"><label>Opacity</label><input type="number" id="propOpacity" min="0.1" max="1" step="0.05"></div><div class="field"><label>Visible</label><input type="checkbox" id="propVisible" style="justify-self:start;accent-color:#555"></div>';
   inspector.appendChild(appearance);
+  const itemSection = document.createElement('div'); itemSection.className = 'inspector-section';
+  itemSection.innerHTML = '<div class="section-title">INTERACTION</div><label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#aaa;margin:8px 0"><input id="propCollectible" type="checkbox"> Collectible item</label><div class="field"><label>Pickup name</label><input id="propItemName" type="text" maxlength="48"></div><small style="color:#888;font-size:10px">Press E near this object in Play mode.</small>';
+  inspector.appendChild(itemSection);
   const nameInput = inspector.querySelector('#propName');
   nameInput.value = selected.name;
+  inspector.querySelector('#propCollectible').checked = !!selected.userData.collectible;
+  inspector.querySelector('#propItemName').value = selected.userData.itemDisplayName || selected.name;
   inspector.querySelector('#propClass').value = selected.userData.type;
+  inspector.querySelector('#propCollectible').addEventListener('change', e => { selected.userData.collectible = e.target.checked; recordHistory(); });
+  inspector.querySelector('#propItemName').addEventListener('change', e => { selected.userData.itemDisplayName = e.target.value.trim() || selected.name; recordHistory(); });
   nameInput.addEventListener('change', () => {
     selected.name = nameInput.value.trim() || selected.userData.type;
     refreshExplorer();
@@ -747,6 +785,11 @@ function refreshInspectorValues() {
     const holder = inspector.querySelector('#' + id);
     if (holder) values.forEach((v,i) => { if (document.activeElement !== holder.children[i]) holder.children[i].value = Number(v).toFixed(2); });
   });
+}
+function addPickupObject() {
+  const base = selected ? selected.position.clone().add(new THREE.Vector3(1.8,0.7,0)) : new THREE.Vector3(0,1,0);
+  const object = createPrimitive('Part',{x:base.x,y:Math.max(.8,base.y),z:base.z,color:'#f0b84c',name:'PickupItem',collectible:true,itemDisplayName:'Pickup Item'});
+  object.userData.collectible=true; object.userData.itemDisplayName='Pickup Item'; selectObject(object); recordHistory(); showToast('Pickup item added');
 }
 function addObject(type) {
   if (isPlaying) return;
@@ -987,6 +1030,7 @@ renderer.domElement.addEventListener('contextmenu', event => {
 
 document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setTransformMode(button.dataset.mode)));
 document.getElementById('addPartBtn').addEventListener('click', () => addObject('Part'));
+document.getElementById('addPickupBtn').addEventListener('click', addPickupObject);
 document.querySelectorAll('[data-add-type]').forEach(button => button.addEventListener('click', () => addObject(button.dataset.addType)));
 document.getElementById('quickPart').addEventListener('click', () => addObject('Part'));
 document.getElementById('quickSpawn').addEventListener('click', () => addObject('SpawnLocation'));
@@ -1016,7 +1060,8 @@ document.getElementById('toolboxSearch').addEventListener('input', event => {
 });
 document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('[data-ribbon-tab]').forEach(item => item.classList.toggle('active', item === tab));
-  if (tab.dataset.ribbonTab !== 'home') showToast(tab.textContent + ' tools are being added in a future test build');
+  if (tab.dataset.ribbonTab === 'ui') openUiEditor();
+  else if (tab.dataset.ribbonTab !== 'home') showToast(tab.textContent + ' tools are being added in a future test build');
 }));
 document.getElementById('testMenu').addEventListener('click', () => isPlaying ? stopPlay() : startPlay());
 document.getElementById('windowMenu').addEventListener('click', () => {
@@ -1350,6 +1395,12 @@ function startPlay() {
   refreshExplorer();
   updateCounters();
 
+  collectedItemIds = new Set();
+  document.getElementById('gameHud').style.display = 'block';
+  document.getElementById('gameHud').innerHTML = '';
+  document.getElementById('pickupNotice').classList.remove('show');
+  objects.forEach(object => { object.userData.wasVisibleBeforePlay = object.visible; });
+  renderRuntimeUI();
   player = createPlayerAvatar();
   player.position.set(0, 0, 4);
   scene.add(player);
@@ -1374,6 +1425,9 @@ function startPlay() {
 function stopPlay() {
   if (!isPlaying) return;
   isPlaying = false;
+  document.getElementById('gameHud').style.display = 'none';
+  objects.forEach(object => { if (object.userData.wasVisibleBeforePlay !== undefined) { object.visible = object.userData.wasVisibleBeforePlay; delete object.userData.wasVisibleBeforePlay; } });
+  collectedItemIds.clear();
   if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) document.exitPointerLock();
   keys.clear();
   if (player) {
@@ -1437,6 +1491,18 @@ window.addEventListener('keydown', event => {
 window.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 
+function collectNearbyItems() {
+  if (!player || !keys.has('KeyE')) return;
+  for (const object of objects) {
+    if (!object.userData.collectible || collectedItemIds.has(object.userData.id) || !object.visible) continue;
+    if (player.position.distanceTo(object.position) <= 2.35) {
+      collectedItemIds.add(object.userData.id); object.visible = false;
+      const notice=document.getElementById('pickupNotice'); document.getElementById('pickupItemName').textContent=object.userData.itemDisplayName||object.name;
+      notice.classList.remove('show'); void notice.offsetWidth; notice.classList.add('show');
+      clearTimeout(window.pinkoriPickupTimer); window.pinkoriPickupTimer=setTimeout(()=>notice.classList.remove('show'),1900);
+    }
+  }
+}
 function updatePlayer(delta) {
   if (!isPlaying || !player) return;
 
@@ -1454,6 +1520,7 @@ function updatePlayer(delta) {
     player.rotation.y = Math.atan2(-move.x, -move.z);
   }
 
+  collectNearbyItems();
   playerVelocityY -= 18 * delta;
   player.position.y += playerVelocityY * delta;
   if (player.position.y < 0) {
@@ -1508,6 +1575,42 @@ function animate() {
   renderer.render(scene, camera);
 }
 const clock = new THREE.Clock();
+
+
+function uiEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function makeUiItem(type){
+ const d={Frame:{text:'',x:5,y:5,width:28,height:18,background:'#202a3a',color:'#ffffff',fontSize:16,imageUrl:''},Text:{text:'Text Label',x:8,y:8,width:30,height:10,background:'transparent',color:'#ffffff',fontSize:22,imageUrl:''},Button:{text:'Button',x:38,y:78,width:24,height:10,background:'#246bff',color:'#ffffff',fontSize:16,imageUrl:''},Image:{text:'',x:38,y:35,width:24,height:22,background:'#252525',color:'#ffffff',fontSize:14,imageUrl:''}};
+ const item={id:makeId(),type,...d[type]};uiItems.push(item);selectedUiId=item.id;renderUiEditor();recordHistory();
+}
+function renderUiEditor(){
+ const stage=document.getElementById('uiStage');stage.innerHTML='';
+ uiItems.forEach(item=>{const el=document.createElement('div');el.className='ui-stage-item'+(item.id===selectedUiId?' selected':'');el.dataset.uiId=item.id;
+ Object.assign(el.style,{left:item.x+'%',top:item.y+'%',width:item.width+'%',height:item.height+'%',background:item.background,color:item.color,fontSize:item.fontSize+'px',borderRadius:item.type==='Button'?'6px':'2px',border:item.type==='Frame'?'1px solid #657080':'none'});
+ if(item.type==='Image'){if(item.imageUrl){el.style.backgroundImage='url("'+item.imageUrl.replace(/"/g,'%22')+'")';el.style.backgroundSize='cover';el.style.backgroundPosition='center';}else el.textContent='Image';}else el.textContent=item.text;
+ el.addEventListener('click',e=>{e.stopPropagation();selectedUiId=item.id;renderUiEditor();});stage.appendChild(el);});
+ const props=document.getElementById('uiProps'),item=uiItems.find(x=>x.id===selectedUiId);
+ if(!item){props.innerHTML='<p style="color:#888;font-size:11px">Select an element.</p>';return;}
+ props.innerHTML='<label>Type<input value="'+item.type+'" disabled></label><label>Text<input id="uiText" value="'+uiEscape(item.text)+'"></label><label>Image URL<input id="uiImage" value="'+uiEscape(item.imageUrl)+'"></label><label>X (%)<input id="uiX" type="number" min="0" max="100" value="'+item.x+'"></label><label>Y (%)<input id="uiY" type="number" min="0" max="100" value="'+item.y+'"></label><label>Width (%)<input id="uiW" type="number" min="1" max="100" value="'+item.width+'"></label><label>Height (%)<input id="uiH" type="number" min="1" max="100" value="'+item.height+'"></label><label>Background CSS<input id="uiBg" value="'+uiEscape(item.background)+'"></label><label>Text color<input id="uiColor" type="color" value="'+(item.color.startsWith('#')?item.color:'#ffffff')+'"></label><label>Font size<input id="uiFont" type="number" min="8" max="96" value="'+item.fontSize+'"></label>';
+ const bind=(id,key,fn=v=>v)=>document.getElementById(id).addEventListener('input',e=>{item[key]=fn(e.target.value);renderUiStageOnly();});
+ bind('uiText','text');bind('uiImage','imageUrl');bind('uiX','x',Number);bind('uiY','y',Number);bind('uiW','width',Number);bind('uiH','height',Number);bind('uiBg','background');bind('uiColor','color');bind('uiFont','fontSize',Number);
+}
+function renderUiStageOnly(){const item=uiItems.find(x=>x.id===selectedUiId),el=item&&document.querySelector('#uiStage [data-ui-id="'+item.id+'"]');if(!el)return;
+ Object.assign(el.style,{left:item.x+'%',top:item.y+'%',width:item.width+'%',height:item.height+'%',background:item.background,color:item.color,fontSize:item.fontSize+'px'});
+ if(item.type==='Image'){el.style.backgroundImage=item.imageUrl?'url("'+item.imageUrl.replace(/"/g,'%22')+'")':'';el.style.backgroundSize='cover';}else el.textContent=item.text;
+}
+function openUiEditor(){document.getElementById('uiEditor').classList.add('open');renderUiEditor();}
+document.getElementById('openUiEditor').addEventListener('click',openUiEditor);
+document.querySelectorAll('[data-ui-add]').forEach(b=>b.addEventListener('click',()=>makeUiItem(b.dataset.uiAdd)));
+document.getElementById('uiDelete').addEventListener('click',()=>{uiItems=uiItems.filter(x=>x.id!==selectedUiId);selectedUiId=null;renderUiEditor();recordHistory();});
+document.getElementById('uiClose').addEventListener('click',()=>document.getElementById('uiEditor').classList.remove('open'));
+document.getElementById('uiSave').addEventListener('click',()=>{recordHistory();saveScene();showToast('Game interface saved');});
+document.getElementById('uiEditor').addEventListener('pointerdown',e=>{if(e.target.id==='uiEditor')e.currentTarget.classList.remove('open');});
+function renderRuntimeUI(){const hud=document.getElementById('gameHud');hud.innerHTML='';uiItems.forEach(item=>{
+ const el=document.createElement(item.type==='Button'?'button':'div');el.className='runtime-ui';
+ Object.assign(el.style,{left:item.x+'%',top:item.y+'%',width:item.width+'%',height:item.height+'%',background:item.background,color:item.color,fontSize:item.fontSize+'px',border:item.type==='Frame'?'1px solid #657080':'none',borderRadius:item.type==='Button'?'6px':'2px',display:'flex',alignItems:'center',justifyContent:'center',padding:'4px',textAlign:'center'});
+ if(item.type==='Image'){if(item.imageUrl){el.style.backgroundImage='url("'+item.imageUrl.replace(/"/g,'%22')+'")';el.style.backgroundSize='cover';el.style.backgroundPosition='center';}else el.textContent='Image';}else el.textContent=item.text;
+ if(item.type==='Button')el.addEventListener('click',()=>showToast(item.text||'Button'));hud.appendChild(el);
+});}
 
 function isOldStarterScene() {
   if (objects.length !== 3) return false;
