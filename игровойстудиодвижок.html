@@ -289,8 +289,8 @@ button{color:inherit;cursor:pointer}
 </div>
 <div class="lua-editor" id="luaEditor">
   <section class="lua-window">
-    <header class="lua-head"><strong>Script</strong><span>Lua</span><span id="luaObjectName"></span></header>
-    <textarea id="luaCode" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="print(&quot;Hello from PINKORI!&quot;)"></textarea>
+    <header class="lua-head"><strong>Script</strong><span>Luau</span><span id="luaObjectName"></span></header>
+    <textarea id="luaCode" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="local part = Instance.new(&quot;Part&quot;)&#10;part.Name = &quot;My Part&quot;&#10;part.Position = Vector3.new(0, 3, 0)&#10;part.Color = Color3.fromRGB(36, 107, 255)&#10;part.Parent = workspace&#10;print(&quot;Part created!&quot;)"></textarea>
     <footer class="lua-foot"><span class="lua-output" id="luaOutput">Lua script attached to selected object</span><span><button type="button" id="luaClose">Close</button> <button type="button" id="luaSave">Save</button> <button type="button" class="primary" id="luaRun">▶ Run</button></span></footer>
   </section>
 </div>
@@ -846,14 +846,42 @@ document.getElementById('luaSave').addEventListener('click', () => {
 document.getElementById('luaRun').addEventListener('click', async () => {
   if (!luaEditorTarget) return;
   luaEditorTarget.userData.luaScript = luaCode.value;
-  luaOutput.textContent = 'Loading Lua runtime…';
+  luaOutput.textContent = 'Loading Luau runtime…';
   try {
     const { runLuaScript } = await import('./lua.js');
     const result = await runLuaScript(luaCode.value, {
       object: luaEditorTarget,
       log: message => { luaOutput.textContent = String(message).slice(0, 180); console.log('[PINKORI Lua]', message); },
       wait: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(Number(ms) || 0, 5000)))),
-      lighting: { setTimeOfDay, setAmbientLight, setSunIntensity, setFogColor, tweenTimeOfDay }
+      lighting: {
+        setTimeOfDay, setAmbientLight, setSunIntensity, setFogColor, tweenTimeOfDay,
+        getTimeOfDay: () => lightingState.timeOfDay,
+        getSunIntensity: () => lightingState.sunIntensity,
+        getAmbientLight: () => lightingState.ambientColor,
+        getFogColor: () => lightingState.fogColor
+      },
+      engine: {
+        createPart: options => createPrimitive(options.type || 'Part', options),
+        removePart: mesh => {
+          scene.remove(mesh);
+          if (mesh.geometry) mesh.geometry.dispose();
+          if (mesh.material) {
+            if (Array.isArray(mesh.material)) mesh.material.forEach(material => material.dispose());
+            else mesh.material.dispose();
+          }
+          objects = objects.filter(item => item !== mesh);
+          if (selected === mesh) selectObject(null);
+          updateCounters();
+        },
+        attachPart: mesh => { if (mesh.parent !== scene) scene.add(mesh); },
+        refresh: () => {
+          refreshExplorer();
+          if (selected) buildInspector();
+          updateCounters();
+          recordHistory();
+        },
+        onChanged: () => {}
+      }
     });
     luaOutput.textContent = result || 'Script finished';
     refreshExplorer();
