@@ -24,6 +24,7 @@ button{color:inherit;cursor:pointer}
 .btn.danger{color:#ff9797}
 .btn.icon{width:30px;height:29px;justify-content:center;padding:0;font-size:15px}
 .menu-bar{display:flex;align-items:center;gap:3px;padding:0 12px;background:#151515;border-bottom:1px solid var(--line)}
+.menu-bar{position:relative;z-index:30}.file-dropdown{position:absolute;top:calc(100% + 3px);left:12px;min-width:210px;padding:5px;background:#202020;border:1px solid #414141;border-radius:7px;box-shadow:0 12px 30px #0009;z-index:1000}.file-dropdown[hidden]{display:none}.file-dropdown button{display:flex;width:100%;align-items:center;justify-content:space-between;padding:8px 10px;border:0;border-radius:4px;background:transparent;color:#e5e5e5;text-align:left;font:inherit;cursor:pointer}.file-dropdown button:hover{background:#343434}.file-dropdown .shortcut{color:#858585;font-size:11px}.file-dropdown .file-separator{height:1px;background:#3b3b3b;margin:4px 3px}
 .menu-item{background:transparent;border:0;border-radius:4px;padding:5px 9px;color:#c3ccda}
 .menu-item:hover{background:var(--hover)}
 .menu-spacer{flex:1}
@@ -165,6 +166,7 @@ button{color:inherit;cursor:pointer}
 </header>
 <nav class="menu-bar">
   <button class="menu-item" id="fileMenu">File</button>
+  <div class="file-dropdown" id="fileDropdown" hidden><button type="button" data-file-action="new">New <span class="shortcut">Ctrl+N</span></button><button type="button" data-file-action="open">Open… <span class="shortcut">Ctrl+O</span></button><div class="file-separator"></div><button type="button" data-file-action="save">Save <span class="shortcut">Ctrl+S</span></button><button type="button" data-file-action="saveas">Save As… <span class="shortcut">Ctrl+Shift+S</span></button></div>
   <button class="menu-item" id="editMenu">Edit</button>
   <button class="menu-item" id="viewMenu">View</button>
   <button class="menu-item" id="addMenu">Plugins</button>
@@ -1043,18 +1045,38 @@ document.getElementById('saveBtn').addEventListener('click', saveScene);
 document.getElementById('exportBtn').addEventListener('click', saveProjectFile);
 document.getElementById('importBtn').addEventListener('click', openProjectFile);
 document.getElementById('importFile').addEventListener('change', importScene);
+const fileDropdown = document.getElementById('fileDropdown');
+const fileMenuButton = document.getElementById('fileMenu');
+function closeFileMenu() { fileDropdown.hidden = true; fileMenuButton.classList.remove('active'); }
+fileMenuButton.addEventListener('click', event => {
+  event.stopPropagation();
+  fileDropdown.hidden = !fileDropdown.hidden;
+  fileMenuButton.classList.toggle('active', !fileDropdown.hidden);
+});
+fileDropdown.addEventListener('click', event => {
+  const button = event.target.closest('[data-file-action]');
+  if (!button) return;
+  const action = button.dataset.fileAction;
+  closeFileMenu();
+  if (action === 'new') createNewProject();
+  else if (action === 'open') openProjectFile();
+  else if (action === 'save') saveScene();
+  else if (action === 'saveas') saveProjectFile();
+});
+document.addEventListener('click', event => {
+  if (!fileDropdown.hidden && !fileDropdown.contains(event.target) && event.target !== fileMenuButton) closeFileMenu();
+});
 window.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveScene(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (event.shiftKey) saveProjectFile(); else saveScene();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
+    event.preventDefault(); openProjectFile();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
+    event.preventDefault(); createNewProject();
+  } else if (event.key === 'Escape') closeFileMenu();
 });
 window.addEventListener('beforeunload', () => { try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(serializeScene())); } catch {} });
-document.getElementById('fileMenu').addEventListener('click', () => {
-  const action = prompt('File: new, open, save, save as, or reset');
-  if (action === 'save') saveScene();
-  else if (action === 'save as' || action === 'saveas') saveProjectFile();
-  else if (action === 'open') openProjectFile();
-  else if (action === 'new') resetScene();
-  else if (action === 'reset') resetScene();
-});
 document.getElementById('editMenu').addEventListener('click', () => {
   const action = prompt('Type: undo, redo, duplicate, or delete');
   if (action === 'undo') undo();
@@ -1071,60 +1093,117 @@ document.getElementById('viewMenu').addEventListener('click', () => {
 
 async function saveScene() {
   const data = serializeScene();
-  try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(data)); }
-  catch (error) { showToast('Browser autosave is unavailable'); }
-  if (currentProjectHandle) {
-    try {
-      const writable = await currentProjectHandle.createWritable();
-      await writable.write(JSON.stringify(data, null, 2));
-      await writable.close();
-      setStatus('Saved to ' + currentProjectHandle.name);
-      showToast('Project saved');
-      return;
-    } catch (error) {
-      console.error('Project file save failed:', error);
-      showToast('Could not write project file. Use Save As.');
-      return;
-    }
+  try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(data)); } catch (error) { console.warn('Browser autosave unavailable', error); }
+  if (!currentProjectHandle) { await saveProjectFile(); return; }
+  try {
+    const writable = await currentProjectHandle.createWritable();
+    await writable.write(JSON.stringify(data, null, 2));
+    await writable.close();
+    setStatus('Saved to ' + currentProjectHandle.name);
+    showToast('Project saved to ' + currentProjectHandle.name);
+  } catch (error) {
+    console.error('Project file save failed:', error);
+    showToast('Could not save this file. Use Save As.');
   }
-  await saveProjectFile();
 }
 function downloadProjectFile(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/vnd.pinkori.project+json' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = filename;
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function saveProjectFile() {
   const data = serializeScene();
-  const filename = currentProjectName.replace(/[^a-z0-9а-яё _-]/gi, '').trim().replace(/\s+/g, '-') || 'Place1';
+  const baseName = (currentProjectName || 'Place1').replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-') || 'Place1';
+  const suggestedName = baseName.replace(/\.pinkori$/i, '') + '.pinkori';
   try {
     if (window.showSaveFilePicker) {
-      currentProjectHandle = await window.showSaveFilePicker({ suggestedName: filename + '.pinkori', types: [{ description: 'PINKORI project', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }] });
-      const writable = await currentProjectHandle.createWritable();
-      await writable.write(JSON.stringify(data, null, 2)); await writable.close();
-      setStatus('Saved project file'); showToast('Project saved: ' + currentProjectHandle.name); return;
+      const handle = await window.showSaveFilePicker({
+        suggestedName,
+        excludeAcceptAllOption: true,
+        types: [{ description: 'PINKORI project file', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(JSON.stringify(data, null, 2));
+      await writable.close();
+      currentProjectHandle = handle;
+      setStatus('Saved to ' + handle.name);
+      showToast('Saved ' + handle.name);
+      return;
     }
-  } catch (error) { if (error && error.name === 'AbortError') return; console.warn('Save picker unavailable', error); }
-  downloadProjectFile(data, filename + '.pinkori');
-  setStatus('Project file downloaded'); showToast('PINKORI project file downloaded');
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    console.error('Save picker failed:', error);
+    showToast('Save dialog failed. Downloading a .pinkori file instead.');
+  }
+  currentProjectHandle = null;
+  downloadProjectFile(data, suggestedName);
+  setStatus('Downloaded ' + suggestedName);
+  showToast('Downloaded ' + suggestedName);
 }
-function openProjectFile() { document.getElementById('importFile').click(); }
+async function openProjectFile() {
+  try {
+    if (window.showOpenFilePicker) {
+      const [handle] = await window.showOpenFilePicker({
+        multiple: false,
+        excludeAcceptAllOption: true,
+        types: [{ description: 'PINKORI project file', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }]
+      });
+      if (!handle) return;
+      const file = await handle.getFile();
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');
+      currentProjectHandle = handle;
+      applyOpenedProject(data, file.name);
+      return;
+    }
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    console.error('Native project open failed:', error);
+    showToast('Could not open project: ' + (error.message || 'invalid file'));
+    return;
+  }
+  document.getElementById('importFile').click();
+}
+function applyOpenedProject(data, filename) {
+  if (data.title) setProjectName(data.title);
+  restoreScene(data);
+  recordHistory();
+  try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(serializeScene())); } catch (error) {}
+  setStatus('Opened ' + filename);
+  showToast('Opened ' + filename);
+}
 function importScene(event) {
-  const file = event.target.files && event.target.files[0]; if (!file) return;
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const data = JSON.parse(String(reader.result));
-      if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('Invalid project');
-      if (data.title) setProjectName(data.title);
-      currentProjectHandle = null; restoreScene(data); recordHistory(); saveScene();
-      setStatus('Project opened'); showToast('Project opened: ' + file.name);
-    } catch (error) { console.error('Project open failed:', error); showToast('Open failed: invalid or damaged project file'); }
+      if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');
+      currentProjectHandle = null;
+      applyOpenedProject(data, file.name);
+    } catch (error) {
+      console.error('Project import failed:', error);
+      showToast('Open failed: ' + (error.message || 'invalid project file'));
+    }
     event.target.value = '';
   };
+  reader.onerror = () => { showToast('Could not read this project file.'); event.target.value = ''; };
   reader.readAsText(file);
+}
+function createNewProject() {
+  if (!confirm('Create a new project? Unsaved changes in the current project will be lost.')) return;
+  currentProjectHandle = null;
+  currentProjectName = 'Place1';
+  restoreScene({ title: 'Place1', objects: [], lighting: { timeOfDay: 14, ambientColor: '#c9dcff', ambientIntensity: 2, sunIntensity: 3.2, fogColor: '#a6cbdc', fogNear: 85, fogFar: 245 } });
+  addObject('Part');
+  recordHistory();
+  setStatus('New project · unsaved');
+  showToast('New project created');
 }
 function resetScene() {
   if (!confirm('Reset the current scene?')) return;
