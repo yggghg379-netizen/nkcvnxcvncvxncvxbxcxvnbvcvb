@@ -10,6 +10,8 @@ async function loadRuntime() {
 }
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
+const THREE_DEG = value => (Number(value) || 0) * 180 / Math.PI;
+const DEG_THREE = value => (Number(value) || 0) * Math.PI / 180;
 const colorToHex = value => {
   if (typeof value === 'number') return '#' + (value >>> 0).toString(16).padStart(6, '0').slice(-6);
   if (value && typeof value === 'object' && 'R' in value) {
@@ -52,6 +54,7 @@ class EngineInstance {
     this._children = [];
     this._name = existingMesh?.name || className;
     this._position = { X: existingMesh?.position.x || 0, Y: existingMesh?.position.y || 0, Z: existingMesh?.position.z || 0 };
+    this._rotation = { X: THREE_DEG(existingMesh?.rotation.x), Y: THREE_DEG(existingMesh?.rotation.y), Z: THREE_DEG(existingMesh?.rotation.z) };
     this._size = existingMesh ? { X: existingMesh.scale.x * 1.25, Y: existingMesh.scale.y * 1.25, Z: existingMesh.scale.z * 1.25 } : { X: 1.25, Y: 1.25, Z: 1.25 };
     this._color = existingMesh?.material?.color ? '#' + existingMesh.material.color.getHexString() : '#4d91ff';
     this._transparency = existingMesh?.material?.opacity !== undefined ? 1 - existingMesh.material.opacity : 0;
@@ -126,6 +129,15 @@ class EngineInstance {
     if (this._mesh) this._mesh.position.set(this._position.X, this._position.Y, this._position.Z);
     this._changed('Position');
   }
+  get Rotation() { if (this._mesh) return { X: THREE_DEG(this._mesh.rotation.x), Y: THREE_DEG(this._mesh.rotation.y), Z: THREE_DEG(this._mesh.rotation.z) }; return { ...this._rotation }; }
+  set Rotation(value) {
+    this._rotation = { X: Number(value?.X ?? value?.x) || 0, Y: Number(value?.Y ?? value?.y) || 0, Z: Number(value?.Z ?? value?.z) || 0 };
+    if (this._mesh) this._mesh.rotation.set(DEG_THREE(this._rotation.X), DEG_THREE(this._rotation.Y), DEG_THREE(this._rotation.Z));
+    this._changed('Rotation');
+  }
+  get Orientation() { return this.Rotation; }
+  set Orientation(value) { this.Rotation = value; }
+  MoveTo(position) { this.Position = position; }
   get Size() { return { ...this._size }; }
   set Size(value) {
     this._size = { X: Math.max(.01, Number(value?.X ?? value?.x) || 1.25), Y: Math.max(.01, Number(value?.Y ?? value?.y) || 1.25), Z: Math.max(.01, Number(value?.Z ?? value?.z) || 1.25) };
@@ -285,6 +297,7 @@ class EngineInstance {
     if (!this._mesh) return;
     this._mesh.name = this._name;
     this._mesh.position.set(this._position.X, this._position.Y, this._position.Z);
+    this._mesh.rotation.set(DEG_THREE(this._rotation.X), DEG_THREE(this._rotation.Y), DEG_THREE(this._rotation.Z));
     this._mesh.scale.set(this._size.X / 1.25, this._size.Y / 1.25, this._size.Z / 1.25);
     if (this._mesh.material?.color) this._mesh.material.color.set(this._color);
     this._mesh.visible = this._visible;
