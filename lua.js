@@ -284,6 +284,9 @@ export async function runLuaScript(source, context = {}) {
 
   const engine = context.engine || {};
   const lighting = context.lighting || {};
+  const inventory = context.inventory || { add(){}, remove(){}, count(){return 0;}, has(){return false;} };
+  const ui = context.ui || { setText(){}, setVisible(){}, setColor(){} };
+  const events = context.events || { onPickup(){return {Disconnect(){}};} };
   const log = (level, args) => {
     const message = args.map(value => value === null || value === undefined ? 'nil' : String(value)).join('\t');
     if (level === 'warn') console.warn('[PINKORI Luau]', message);
@@ -305,7 +308,8 @@ export async function runLuaScript(source, context = {}) {
   };
   const localPlayer = { Name: 'Player', UserId: 0, DisplayName: 'Player', Character: null };
   const players = { Name: 'Players', LocalPlayer: localPlayer, GetPlayers: () => [localPlayer] };
-  const services = { Workspace: workspace, Lighting: lightingService, Players: players, ReplicatedStorage: replicatedStorage };
+  const runService = { Name: 'RunService', IsClient: true, IsServer: false, Heartbeat: new LuauSignal(), RenderStepped: new LuauSignal() };
+  const services = { Workspace: workspace, Lighting: lightingService, Players: players, ReplicatedStorage: replicatedStorage, RunService: runService };
   const game = {
     Name: 'PINKORI',
     PlaceId: 0,
@@ -365,7 +369,10 @@ export async function runLuaScript(source, context = {}) {
     setAmbientLight: (color, intensity) => lighting.setAmbientLight?.(colorToHex(color), Number(intensity)),
     setSunIntensity: intensity => lighting.setSunIntensity?.(Number(intensity)),
     setFogColor: color => lighting.setFogColor?.(colorToHex(color)),
-    tweenTimeOfDay: (hour, seconds) => lighting.tweenTimeOfDay?.(clamp(hour, 0, 24), Number(seconds))
+    tweenTimeOfDay: (hour, seconds) => lighting.tweenTimeOfDay?.(clamp(hour, 0, 24), Number(seconds)),
+    inventory: Mutable({ Add: (name, amount = 1) => inventory.add(String(name), Number(amount) || 1), Remove: (name, amount = 1) => inventory.remove(String(name), Number(amount) || 1), GetCount: name => inventory.count(String(name)), Has: (name, amount = 1) => inventory.has(String(name), Number(amount) || 1) }),
+    ui: Mutable({ SetText: (id, value) => ui.setText(String(id), String(value)), SetVisible: (id, value) => ui.setVisible(String(id), Boolean(value)), SetColor: (id, value) => ui.setColor(String(id), colorToHex(value)) }),
+    events: Mutable({ OnPickup: callback => events.onPickup(callback) })
   });
 
   try {
