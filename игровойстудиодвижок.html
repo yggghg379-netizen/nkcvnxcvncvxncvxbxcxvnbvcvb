@@ -316,6 +316,8 @@ const keys = new Set();
 let lightingPanelOpen = false;
 let currentProjectName = 'Place1';
 let currentProjectHandle = null;
+let currentProjectPassword = null;
+const PROJECT_ENCRYPTED_PREFIX = 'PINKORI_ENCRYPTED_V1\\n';
 let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245 };
 let lightingTween = null;
 
@@ -1091,23 +1093,72 @@ document.getElementById('viewMenu').addEventListener('click', () => {
   if (action === 'reset') resetCamera();
 });
 
+async function getProjectCryptoKey(password, salt) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encryptProjectData(data) {
+  if (!currentProjectPassword) {
+    const first = prompt('Create a password for this PINKORI project. You will need it every time you open the file:');
+    if (first === null) throw new Error('Password entry cancelled.');
+    if (first.length < 8) throw new Error('Password must contain at least 8 characters.');
+    const second = prompt('Repeat the project password:');
+    if (second === null) throw new Error('Password entry cancelled.');
+    if (first !== second) throw new Error('Passwords do not match.');
+    currentProjectPassword = first;
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await getProjectCryptoKey(currentProjectPassword, salt);
+  const plain = new TextEncoder().encode(JSON.stringify(data));
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  const packed = new Uint8Array(salt.length + iv.length + encrypted.length);
+  packed.set(salt, 0); packed.set(iv, salt.length); packed.set(encrypted, salt.length + iv.length);
+  let binary = '';
+  packed.forEach(byte => binary += String.fromCharCode(byte));
+  return PROJECT_ENCRYPTED_PREFIX + btoa(binary);
+}
+async function decryptProjectText(fileText) {
+  const raw = String(fileText);
+  if (!raw.startsWith(PROJECT_ENCRYPTED_PREFIX)) {
+    // Backward compatibility with older, unencrypted .pinkori projects.
+    return JSON.parse(raw);
+  }
+  const password = prompt('Enter the password for this PINKORI project:');
+  if (password === null) throw new Error('Password entry cancelled.');
+  try {
+    const packed = Uint8Array.from(atob(raw.slice(PROJECT_ENCRYPTED_PREFIX.length).trim()), char => char.charCodeAt(0));
+    if (packed.length < 45) throw new Error('Invalid encrypted project file.');
+    const salt = packed.slice(0, 16);
+    const iv = packed.slice(16, 28);
+    const ciphertext = packed.slice(28);
+    const key = await getProjectCryptoKey(password, salt);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    const data = JSON.parse(new TextDecoder().decode(plain));
+    currentProjectPassword = password;
+    return data;
+  } catch (error) {
+    throw new Error('Incorrect password or damaged project file.');
+  }
+}
 async function saveScene() {
   const data = serializeScene();
   try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(data)); } catch (error) { console.warn('Browser autosave unavailable', error); }
   if (!currentProjectHandle) { await saveProjectFile(); return; }
   try {
+    const encryptedText = await encryptProjectData(data);
     const writable = await currentProjectHandle.createWritable();
-    await writable.write(JSON.stringify(data, null, 2));
+    await writable.write(encryptedText);
     await writable.close();
     setStatus('Saved to ' + currentProjectHandle.name);
-    showToast('Project saved to ' + currentProjectHandle.name);
+    showToast('Encrypted project saved to ' + currentProjectHandle.name);
   } catch (error) {
     console.error('Project file save failed:', error);
-    showToast('Could not save this file. Use Save As.');
+    showToast(error.message || 'Could not save this file. Use Save As.');
   }
 }
-function downloadProjectFile(data, filename) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/vnd.pinkori.project+json' });
+function downloadProjectFile(encryptedText, filename) {
+  const blob = new Blob([encryptedText], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
@@ -1126,7 +1177,7 @@ async function saveProjectFile() {
         types: [{ description: 'PINKORI project file', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }]
       });
       const writable = await handle.createWritable();
-      await writable.write(JSON.stringify(data, null, 2));
+      await writable.write(encryptedText);
       await writable.close();
       currentProjectHandle = handle;
       setStatus('Saved to ' + handle.name);
@@ -1139,7 +1190,7 @@ async function saveProjectFile() {
     showToast('Save dialog failed. Downloading a .pinkori file instead.');
   }
   currentProjectHandle = null;
-  downloadProjectFile(data, suggestedName);
+  downloadProjectFile(encryptedText, suggestedName);
   setStatus('Downloaded ' + suggestedName);
   showToast('Downloaded ' + suggestedName);
 }
@@ -1180,7 +1231,7 @@ function importScene(event) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const data = JSON.parse(String(reader.result));
+      currentProjectPassword = null;\n      decryptProjectText(String(reader.result)).then(data => {\n        if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');\n        currentProjectHandle = null;\n        applyOpenedProject(data, file.name);\n      }).catch(error => { console.error('Project import failed:', error); showToast('Open failed: ' + (error.message || 'invalid project file')); }).finally(() => { event.target.value = ''; });\n      return;\n      /* legacy import path disabled */\n      const data = JSON.parse(String(reader.result));
       if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');
       currentProjectHandle = null;
       applyOpenedProject(data, file.name);
