@@ -1502,7 +1502,7 @@ window.addEventListener('keydown', event => {
   if (isPlaying) {
     if (event.code === 'Space') {
       event.preventDefault();
-      if (!event.repeat && player && player.position.y <= 0.02) playerVelocityY = 7;
+      if (!event.repeat && player && playerVelocityY === 0) playerVelocityY = 7;
     }
     return;
   }
@@ -1610,11 +1610,19 @@ function updatePlayer(delta) {
   }
 
   collectNearbyItems();
+  const previousPlayerY = player.position.y;
   playerVelocityY -= 18 * delta;
   player.position.y += playerVelocityY * delta;
-  if (player.position.y < 0) {
-    player.position.y = 0;
-    playerVelocityY = 0;
+  let playerLanded = false;
+  if (player.position.y < 0) { player.position.y = 0; playerVelocityY = 0; playerLanded = true; }
+  for (const object of objects) {
+    if (!object.visible || object.userData.canCollide === false) continue;
+    const half = getPhysicsHalfExtents(object);
+    const overlapsXZ = Math.abs(player.position.x-object.position.x) < 0.38+half.x && Math.abs(player.position.z-object.position.z) < 0.28+half.z;
+    const top = object.position.y + half.y;
+    if (overlapsXZ && previousPlayerY >= top-0.12 && player.position.y <= top && playerVelocityY <= 0) {
+      player.position.y = top; playerVelocityY = 0; playerLanded = true;
+    }
   }
 
   cameraTarget.set(player.position.x, player.position.y + 1.25, player.position.z);
