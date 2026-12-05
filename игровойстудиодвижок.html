@@ -157,8 +157,8 @@ button{color:inherit;cursor:pointer}
   <span class="build-tag">TEST BUILD 0.2</span>
   <div class="top-actions">
     <button class="btn" id="saveBtn" title="Save scene locally">Save</button>
-    <button class="btn" id="exportBtn" title="Export scene as JSON">Export</button>
-    <button class="btn" id="importBtn" title="Import a scene JSON">Import</button>
+    <button class="btn" id="exportBtn" title="Save project as a .pinkori file">Save As</button>
+    <button class="btn" id="importBtn" title="Open a .pinkori project file">Open</button>
     <button class="btn primary" id="playBtn">▶ Play</button>
     <button class="btn hidden" id="stopBtn">■ Stop</button>
   </div>
@@ -171,7 +171,7 @@ button{color:inherit;cursor:pointer}
   <button class="menu-item" type="button" id="testMenu">Test</button>
   <button class="menu-item" type="button" id="windowMenu">Window</button>
   <button class="menu-item" type="button" id="helpMenu">Help</button>
-  <span class="menu-spacer"></span><span class="project-name">Place1 · Local project</span>
+  <span class="menu-spacer"></span><span class="project-name" id="projectNameTop">Place1 · Local project</span>
 </nav>
 <div class="studio-ribbon">
   <div class="studio-tabs">
@@ -181,7 +181,7 @@ button{color:inherit;cursor:pointer}
     <button class="studio-tab" data-ribbon-tab="script">Script</button>
     <button class="studio-tab" data-ribbon-tab="model">Model</button>
     <button class="studio-tab" data-ribbon-tab="plugins">Plugins</button>
-    <span class="ribbon-spacer"></span><span class="project-name">Unsaved place</span>
+    <span class="ribbon-spacer"></span><span class="project-name" id="projectNameRibbon">Unsaved place</span>
   </div>
   <div class="ribbon-tools">
     <div class="tool-group">
@@ -279,7 +279,7 @@ button{color:inherit;cursor:pointer}
     <footer class="lua-foot"><span class="lua-output" id="luaOutput">Lua script attached to selected object</span><span><button type="button" id="luaClose">Close</button> <button type="button" id="luaSave">Save</button> <button type="button" class="primary" id="luaRun">▶ Run</button></span></footer>
   </section>
 </div>
-<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<input type="file" id="importFile" accept=".pinkori,.json,application/json" class="hidden">
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -312,6 +312,8 @@ let history = [];
 let historyIndex = -1;
 const keys = new Set();
 let lightingPanelOpen = false;
+let currentProjectName = 'Place1';
+let currentProjectHandle = null;
 let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245 };
 let lightingTween = null;
 
@@ -536,8 +538,13 @@ function serializeObject(object) {
     luaScript: object.userData.luaScript || ''
   };
 }
+function setProjectName(name) {
+  currentProjectName = String(name || 'Place1').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) || 'Place1';
+  document.querySelectorAll('.project-name').forEach(el => { el.textContent = currentProjectName + ' · PINKORI Project'; });
+  document.title = currentProjectName + ' — PINKORI Studio';
+}
 function serializeScene() {
-  return { version: 1, title: 'Untitled Place', lighting: { ...lightingState }, objects: objects.map(serializeObject) };
+  return { format: 'PINKORI_PROJECT', version: 2, title: currentProjectName, lighting: { ...lightingState }, objects: objects.map(serializeObject) };
 }
 function recordHistory() {
   const snapshot = JSON.stringify(serializeScene());
@@ -546,8 +553,10 @@ function recordHistory() {
   history.push(snapshot);
   if (history.length > 80) history.shift();
   historyIndex = history.length - 1;
+  try { localStorage.setItem('pinkori-engine-scene-v1', snapshot); } catch (error) { console.warn('Local autosave unavailable', error); }
 }
 function restoreScene(data) {
+  if (data.title) setProjectName(data.title);
   if (data.lighting && typeof data.lighting === 'object') { lightingState = { ...lightingState, ...data.lighting }; applyLighting(); }
   transform.detach();
   selected = null;
@@ -1031,14 +1040,19 @@ document.getElementById('focusBtn').addEventListener('click', focusSelection);
 document.getElementById('resetCameraBtn').addEventListener('click', resetCamera);
 document.getElementById('refreshTree').addEventListener('click', refreshExplorer);
 document.getElementById('saveBtn').addEventListener('click', saveScene);
-document.getElementById('exportBtn').addEventListener('click', exportScene);
-document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('exportBtn').addEventListener('click', saveProjectFile);
+document.getElementById('importBtn').addEventListener('click', openProjectFile);
 document.getElementById('importFile').addEventListener('change', importScene);
+window.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveScene(); }
+});
+window.addEventListener('beforeunload', () => { try { localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(serializeScene())); } catch {} });
 document.getElementById('fileMenu').addEventListener('click', () => {
-  const action = prompt('Type: save, export, import, or reset');
+  const action = prompt('File: new, open, save, save as, or reset');
   if (action === 'save') saveScene();
-  else if (action === 'export') exportScene();
-  else if (action === 'import') document.getElementById('importFile').click();
+  else if (action === 'save as' || action === 'saveas') saveProjectFile();
+  else if (action === 'open') openProjectFile();
+  else if (action === 'new') resetScene();
   else if (action === 'reset') resetScene();
 });
 document.getElementById('editMenu').addEventListener('click', () => {
@@ -1059,35 +1073,42 @@ function saveScene() {
   try {
     localStorage.setItem('pinkori-engine-scene-v1', JSON.stringify(serializeScene()));
     setStatus('Saved locally');
-    showToast('Scene saved in this browser');
-  } catch (error) {
-    showToast('Could not save: storage unavailable');
-  }
+    showToast('Project autosaved in this browser');
+  } catch (error) { showToast('Could not save: browser storage is unavailable'); }
 }
-function exportScene() {
-  const blob = new Blob([JSON.stringify(serializeScene(), null, 2)], { type: 'application/json' });
+function downloadProjectFile(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/vnd.pinkori.project+json' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'pinkori-scene.json';
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast('Scene exported');
+  const a = document.createElement('a'); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+async function saveProjectFile() {
+  const data = serializeScene();
+  const filename = currentProjectName.replace(/[^a-z0-9а-яё _-]/gi, '').trim().replace(/\s+/g, '-') || 'Place1';
+  try {
+    if (window.showSaveFilePicker) {
+      currentProjectHandle = await window.showSaveFilePicker({ suggestedName: filename + '.pinkori', types: [{ description: 'PINKORI project', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }] });
+      const writable = await currentProjectHandle.createWritable();
+      await writable.write(JSON.stringify(data, null, 2)); await writable.close();
+      setStatus('Saved project file'); showToast('Project saved: ' + currentProjectHandle.name); return;
+    }
+  } catch (error) { if (error && error.name === 'AbortError') return; console.warn('Save picker unavailable', error); }
+  downloadProjectFile(data, filename + '.pinkori');
+  setStatus('Project file downloaded'); showToast('PINKORI project file downloaded');
+}
+function openProjectFile() { document.getElementById('importFile').click(); }
 function importScene(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
+  const file = event.target.files && event.target.files[0]; if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const data = JSON.parse(String(reader.result));
-      if (!data || !Array.isArray(data.objects)) throw new Error('Invalid scene file');
-      restoreScene(data);
-      recordHistory();
-      showToast('Scene imported');
-    } catch (error) {
-      showToast('Import failed: invalid JSON scene');
-    }
+      if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('Invalid project');
+      if (data.title) setProjectName(data.title);
+      currentProjectHandle = null; restoreScene(data); recordHistory(); saveScene();
+      setStatus('Project opened'); showToast('Project opened: ' + file.name);
+    } catch (error) { console.error('Project open failed:', error); showToast('Open failed: invalid or damaged project file'); }
     event.target.value = '';
   };
   reader.readAsText(file);
