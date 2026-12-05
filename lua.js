@@ -185,13 +185,18 @@ class EngineInstance {
   }
   IsA(className) {
     const target = String(className);
-    if (this.ClassName === target) return true;
-    if (target === 'Instance') return true;
-    if (['Part','SpawnLocation','Sphere','Cylinder','Cone','Plane'].includes(this.ClassName)) {
-      return target === 'BasePart' || target === 'PVInstance';
-    }
-    if (['Folder','Model'].includes(this.ClassName)) return target === 'Instance';
-    return false;
+    const inheritance = {
+      Part: ['BasePart','PVInstance','Instance'],
+      SpawnLocation: ['Part','BasePart','PVInstance','Instance'],
+      Sphere: ['BasePart','PVInstance','Instance'],
+      Cylinder: ['BasePart','PVInstance','Instance'],
+      Cone: ['BasePart','PVInstance','Instance'],
+      Plane: ['BasePart','PVInstance','Instance'],
+      Model: ['PVInstance','Instance'],
+      Folder: ['Instance'],
+      Workspace: ['Instance']
+    };
+    return this.ClassName === target || (inheritance[this.ClassName] || []).includes(target);
   }
   GetFullName() {
     const names = [];
