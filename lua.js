@@ -52,7 +52,7 @@ class EngineInstance {
     this._children = [];
     this._name = existingMesh?.name || className;
     this._position = { X: existingMesh?.position.x || 0, Y: existingMesh?.position.y || 0, Z: existingMesh?.position.z || 0 };
-    this._size = { X: 1.25, Y: 1.25, Z: 1.25 };
+    this._size = existingMesh ? { X: existingMesh.scale.x * 1.25, Y: existingMesh.scale.y * 1.25, Z: existingMesh.scale.z * 1.25 } : { X: 1.25, Y: 1.25, Z: 1.25 };
     this._color = existingMesh?.material?.color ? '#' + existingMesh.material.color.getHexString() : '#4d91ff';
     this._transparency = existingMesh?.material?.opacity !== undefined ? 1 - existingMesh.material.opacity : 0;
     this._visible = existingMesh?.visible !== false;
@@ -233,12 +233,13 @@ export async function runLuaScript(source, context = {}) {
     fromRGB: (r, g, b) => ({ R: clamp(r, 0, 255) / 255, G: clamp(g, 0, 255) / 255, B: clamp(b, 0, 255) / 255 }),
     fromHex: hex => colorToHex(hex)
   };
-  const target = context.object ? new EngineInstance(context.object.userData?.type || 'Part', engine, workspace, context.object) : null;
-  if (target) {
-    target._name = context.object.name;
-    target._position = { X: context.object.position.x, Y: context.object.position.y, Z: context.object.position.z };
-    workspace._children.push(target);
-  }
+  const sceneInstances = (engine.getParts?.() || []).map(mesh =>
+    new EngineInstance(mesh.userData?.type || 'Part', engine, workspace, mesh)
+  );
+  const target = context.object
+    ? (sceneInstances.find(instance => instance._mesh === context.object) ||
+       new EngineInstance(context.object.userData?.type || 'Part', engine, workspace, context.object))
+    : null;
   const scriptObject = new EngineInstance('Script', engine);
   scriptObject.Name = 'Script';
   scriptObject.Parent = target || workspace;
