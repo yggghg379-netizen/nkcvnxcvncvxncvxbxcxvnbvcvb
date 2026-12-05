@@ -1576,6 +1576,18 @@ function updatePhysicsBodies(delta) {
     if (angular) { body.rotation.x += angular.x*delta; body.rotation.y += angular.y*delta; body.rotation.z += angular.z*delta; }
   }
 }
+function canPlayerOccupy(position) {
+  const playerMin = new THREE.Vector3(position.x-0.38, position.y+0.04, position.z-0.28);
+  const playerMax = new THREE.Vector3(position.x+0.38, position.y+1.9, position.z+0.28);
+  for (const object of objects) {
+    if (!object.visible || object.userData.canCollide === false) continue;
+    const half=getPhysicsHalfExtents(object);
+    const min=new THREE.Vector3(object.position.x-half.x,object.position.y-half.y,object.position.z-half.z);
+    const max=new THREE.Vector3(object.position.x+half.x,object.position.y+half.y,object.position.z+half.z);
+    if (playerMin.x < max.x && playerMax.x > min.x && playerMin.y < max.y && playerMax.y > min.y && playerMin.z < max.z && playerMax.z > min.z) return false;
+  }
+  return true;
+}
 function updatePlayer(delta) {
   if (!isPlaying || !player) return;
 
@@ -1589,7 +1601,11 @@ function updatePlayer(delta) {
 
   if (move.lengthSq() > 0) {
     move.normalize();
-    player.position.addScaledVector(move, 5.5 * delta);
+    const step = move.clone().multiplyScalar(5.5 * delta);
+    const candidateX = player.position.clone(); candidateX.x += step.x;
+    if (canPlayerOccupy(candidateX)) player.position.x = candidateX.x;
+    const candidateZ = player.position.clone(); candidateZ.z += step.z;
+    if (canPlayerOccupy(candidateZ)) player.position.z = candidateZ.z;
     player.rotation.y = Math.atan2(-move.x, -move.z);
   }
 
