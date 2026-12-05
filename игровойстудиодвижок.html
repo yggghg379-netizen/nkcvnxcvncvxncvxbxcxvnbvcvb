@@ -1162,9 +1162,7 @@ async function openProjectFile() {
     }
   } catch (error) {
     if (error && error.name === 'AbortError') return;
-    console.error('Native project open failed:', error);
-    showToast('Could not open project: ' + (error.message || 'invalid file'));
-    return;
+    console.warn('Native file picker unavailable; using browser file input:', error);
   }
   document.getElementById('importFile').click();
 }
