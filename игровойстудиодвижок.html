@@ -317,7 +317,7 @@ let lightingPanelOpen = false;
 let currentProjectName = 'Place1';
 let currentProjectHandle = null;
 let currentProjectPassword = null;
-const PROJECT_ENCRYPTED_PREFIX = 'PINKORI_ENCRYPTED_V1\\n';
+const PROJECT_ENCRYPTED_PREFIX = 'PINKORI_ENCRYPTED_V1\n';
 let lightingState = { timeOfDay: 14, ambientColor: "#c9dcff", ambientIntensity: 2, sunIntensity: 3.2, fogColor: "#a6cbdc", fogNear: 85, fogFar: 245 };
 let lightingTween = null;
 
@@ -1167,6 +1167,9 @@ function downloadProjectFile(encryptedText, filename) {
 }
 async function saveProjectFile() {
   const data = serializeScene();
+  let encryptedText;
+  try { encryptedText = await encryptProjectData(data); }
+  catch (error) { showToast(error.message || 'Encryption failed.'); return; }
   const baseName = (currentProjectName || 'Place1').replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-') || 'Place1';
   const suggestedName = baseName.replace(/\.pinkori$/i, '') + '.pinkori';
   try {
@@ -1174,25 +1177,25 @@ async function saveProjectFile() {
       const handle = await window.showSaveFilePicker({
         suggestedName,
         excludeAcceptAllOption: true,
-        types: [{ description: 'PINKORI project file', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }]
+        types: [{ description: 'Encrypted PINKORI project', accept: { 'application/octet-stream': ['.pinkori'] } }]
       });
       const writable = await handle.createWritable();
       await writable.write(encryptedText);
       await writable.close();
       currentProjectHandle = handle;
-      setStatus('Saved to ' + handle.name);
-      showToast('Saved ' + handle.name);
+      setStatus('Saved encrypted project to ' + handle.name);
+      showToast('Encrypted project saved: ' + handle.name);
       return;
     }
   } catch (error) {
     if (error && error.name === 'AbortError') return;
     console.error('Save picker failed:', error);
-    showToast('Save dialog failed. Downloading a .pinkori file instead.');
+    showToast('Save dialog failed. Downloading the .pinkori file instead.');
   }
   currentProjectHandle = null;
   downloadProjectFile(encryptedText, suggestedName);
-  setStatus('Downloaded ' + suggestedName);
-  showToast('Downloaded ' + suggestedName);
+  setStatus('Downloaded encrypted ' + suggestedName);
+  showToast('Downloaded encrypted ' + suggestedName);
 }
 async function openProjectFile() {
   try {
@@ -1200,12 +1203,12 @@ async function openProjectFile() {
       const [handle] = await window.showOpenFilePicker({
         multiple: false,
         excludeAcceptAllOption: true,
-        types: [{ description: 'PINKORI project file', accept: { 'application/vnd.pinkori.project+json': ['.pinkori'] } }]
+        types: [{ description: 'PINKORI project', accept: { 'application/octet-stream': ['.pinkori'] } }]
       });
       if (!handle) return;
       const file = await handle.getFile();
-      const text = await file.text();
-      const data = JSON.parse(text);
+      currentProjectPassword = null;
+      const data = await decryptProjectText(await file.text());
       if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');
       currentProjectHandle = handle;
       applyOpenedProject(data, file.name);
@@ -1213,7 +1216,9 @@ async function openProjectFile() {
     }
   } catch (error) {
     if (error && error.name === 'AbortError') return;
-    console.warn('Native file picker unavailable; using browser file input:', error);
+    console.warn('Native file picker unavailable or project open failed:', error);
+    showToast(error.message || 'Could not open this project.');
+    if (error.message && error.message.includes('password')) return;
   }
   document.getElementById('importFile').click();
 }
@@ -1228,25 +1233,29 @@ function applyOpenedProject(data, filename) {
 function importScene(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
+  file.text().then(async text => {
     try {
-      currentProjectPassword = null;\n      decryptProjectText(String(reader.result)).then(data => {\n        if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');\n        currentProjectHandle = null;\n        applyOpenedProject(data, file.name);\n      }).catch(error => { console.error('Project import failed:', error); showToast('Open failed: ' + (error.message || 'invalid project file')); }).finally(() => { event.target.value = ''; });\n      return;\n      /* legacy import path disabled */\n      const data = JSON.parse(String(reader.result));
+      currentProjectPassword = null;
+      const data = await decryptProjectText(text);
       if (!data || !Array.isArray(data.objects) || (data.format && data.format !== 'PINKORI_PROJECT')) throw new Error('This is not a valid PINKORI project file.');
       currentProjectHandle = null;
       applyOpenedProject(data, file.name);
     } catch (error) {
       console.error('Project import failed:', error);
       showToast('Open failed: ' + (error.message || 'invalid project file'));
+    } finally {
+      event.target.value = '';
     }
+  }).catch(error => {
+    console.error('Project file read failed:', error);
+    showToast('Could not read this project file.');
     event.target.value = '';
-  };
-  reader.onerror = () => { showToast('Could not read this project file.'); event.target.value = ''; };
-  reader.readAsText(file);
+  });
 }
 function createNewProject() {
   if (!confirm('Create a new project? Unsaved changes in the current project will be lost.')) return;
   currentProjectHandle = null;
+  currentProjectPassword = null;
   currentProjectName = 'Place1';
   restoreScene({ title: 'Place1', objects: [], lighting: { timeOfDay: 14, ambientColor: '#c9dcff', ambientIntensity: 2, sunIntensity: 3.2, fogColor: '#a6cbdc', fogNear: 85, fogFar: 245 } });
   addObject('Part');
