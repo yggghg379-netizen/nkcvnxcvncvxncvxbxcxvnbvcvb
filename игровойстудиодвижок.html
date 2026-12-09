@@ -141,6 +141,15 @@ button{color:inherit;cursor:pointer}
 .asset-tile b{font-size:11px;font-weight:600;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .asset-tile small{font-size:9px;color:#888}
 .asset-preview{height:45px;border-radius:3px;background:#282828;display:grid;place-items:center;position:relative;overflow:hidden}
+.loading-tile{cursor:default;pointer-events:none}
+.loading-preview{background:linear-gradient(100deg,#242424 20%,#343434 38%,#242424 56%);background-size:220% 100%;animation:toolbox-shimmer 1.35s linear infinite}
+.loading-preview i{display:block;width:25px;height:25px;border:2px solid #555;border-top-color:#aaa;border-radius:50%;animation:toolbox-spin .9s linear infinite}
+.loading-tile b{height:12px;width:68%;border-radius:3px;background:#303030;color:transparent;animation:toolbox-pulse 1.35s ease-in-out infinite}
+.loading-tile small{display:flex;align-items:center;gap:5px;color:#858585}
+.loading-line{display:inline-block;width:32px;height:5px;border-radius:4px;background:#383838;animation:toolbox-pulse 1.35s ease-in-out infinite}
+@keyframes toolbox-shimmer{to{background-position:-220% 0}}
+@keyframes toolbox-spin{to{transform:rotate(360deg)}}
+@keyframes toolbox-pulse{50%{opacity:.45}}
 .preview-part:before{content:"";width:31px;height:24px;background:linear-gradient(145deg,#b7b7b7,#696969);border:1px solid #ddd;box-shadow:5px 5px 0 #424242;transform:skewY(-18deg)}
 .preview-sphere:before{content:"";width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#eee,#777 65%,#454545)}
 .preview-cylinder:before{content:"";width:24px;height:29px;border-radius:50%/17%;background:linear-gradient(90deg,#777,#ccc 45%,#676767);border-top:3px solid #ddd}
@@ -238,7 +247,7 @@ button{color:inherit;cursor:pointer}
     <section class="panel-body toolbox-content" id="toolboxContent">
       <div class="toolbox-top">
         <div class="toolbox-search"><span>⌕</span><input id="toolboxSearch" type="search" placeholder="Search Toolbox"></div>
-        <select id="toolboxCategory" aria-label="Toolbox category"><option>Recent Models</option><option>Parts</option><option>Building</option><option>Decorations</option></select>
+        <select id="toolboxCategory" aria-label="Toolbox category"><option value="Recent Models">Recent Models</option><option value="Models">Models</option><option value="Audio">Audio</option><option value="Parts">Parts</option><option value="Building">Building</option><option value="Decorations">Decorations</option></select>
       </div>
       <div class="toolbox-note">Insert objects into your place</div>
       <div class="toolbox-grid" id="toolboxGrid">
@@ -1052,10 +1061,40 @@ document.getElementById('toolboxToggle').addEventListener('click', () => switchL
 document.getElementById('explorerToggle').addEventListener('click', () => switchLeftTab('explorer'));
 document.getElementById('propertiesTab').addEventListener('click', () => switchRightTab('properties'));
 document.getElementById('propertiesToggle').addEventListener('click', () => switchRightTab('properties'));
-document.getElementById('toolboxSearch').addEventListener('input', event => {
-  const query = event.target.value.trim().toLowerCase();
-  document.querySelectorAll('.asset-tile').forEach(tile => tile.classList.toggle('hidden', !tile.textContent.toLowerCase().includes(query)));
-});
+const toolboxGrid = document.getElementById('toolboxGrid');
+const toolboxNote = document.querySelector('.toolbox-note');
+const toolboxQuickInsert = document.querySelectorAll('.toolbox-section-title, .quick-insert');
+const toolboxDefaultCards = toolboxGrid.innerHTML;
+
+function renderToolboxCategory() {
+  const category = document.getElementById('toolboxCategory').value;
+  const isLoadingCategory = category === 'Audio' || category === 'Models';
+  toolboxQuickInsert.forEach(item => item.classList.toggle('hidden', isLoadingCategory));
+
+  if (isLoadingCategory) {
+    const labels = category === 'Audio'
+      ? ['Audio Asset', 'Sound Effect', 'Background Music', 'Voice Clip', 'Ambient Sound', 'Music Track']
+      : ['3D Model', 'Environment', 'Building Model', 'Character Model', 'Prop Model', 'Vehicle Model'];
+    toolboxNote.textContent = category === 'Audio'
+      ? 'Audio assets are loading. Preview cards will appear here.'
+      : 'Model assets are loading. Preview cards will appear here.';
+    toolboxGrid.innerHTML = labels.map(label => `<div class="asset-tile loading-tile" aria-label="${label} loading"><span class="asset-preview loading-preview"><i></i></span><b>${label}</b><small><span class="loading-line"></span> Loading…</small></div>`).join('');
+  } else {
+    toolboxNote.textContent = 'Insert objects into your place';
+    toolboxGrid.innerHTML = toolboxDefaultCards;
+  }
+  filterToolboxCards();
+}
+
+function filterToolboxCards() {
+  const query = document.getElementById('toolboxSearch').value.trim().toLowerCase();
+  toolboxGrid.querySelectorAll('.asset-tile').forEach(tile => {
+    tile.classList.toggle('hidden', query.length > 0 && !tile.textContent.toLowerCase().includes(query));
+  });
+}
+
+document.getElementById('toolboxCategory').addEventListener('change', renderToolboxCategory);
+document.getElementById('toolboxSearch').addEventListener('input', filterToolboxCards);
 document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('[data-ribbon-tab]').forEach(item => item.classList.toggle('active', item === tab));
   if (tab.dataset.ribbonTab === 'ui') openUiEditor();
