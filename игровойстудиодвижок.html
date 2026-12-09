@@ -178,7 +178,7 @@ button{color:inherit;cursor:pointer}
 <body>
 <div id="app">
 <header class="topbar">
-  <div class="brand"><div class="brand-mark"><img src="https://pinkori-cdn.vercel.app/logostudio.png" alt="Studio" onerror="this.parentElement?.classList.add('logo-missing');this.remove()"></div><span>PINKORI STUDIO</span></div>
+  <div class="brand"><div class="brand-mark"></div><span>PINKORI STUDIO</span></div>
   <span class="build-tag">TEST BUILD 0.2</span>
   <div class="top-actions">
     <button class="btn" id="saveBtn" title="Save scene locally">Save</button>
@@ -1447,6 +1447,22 @@ async function normalizeRobloxBinaryForParser(buffer) {
   } else {
     normalized = chunks.map(chunk => ({type:chunk.type,payload:chunk.payload}));
   }
+  normalized = normalized.map(chunk => {
+    if (chunk.type !== 'INST') return chunk;
+    const data = chunk.payload;
+    if (data.byteLength < 13) return chunk;
+    const view = new DataView(data.buffer,data.byteOffset,data.byteLength);
+    const nameLength = view.getUint32(4,true);
+    const serviceOffset = 8 + nameLength;
+    if (serviceOffset + 5 > data.byteLength) return chunk;
+    const hasService = data[serviceOffset] !== 0;
+    const instanceCount = view.getUint32(serviceOffset + 1,true);
+    const referencesEnd = serviceOffset + 5 + instanceCount * 4;
+    if (hasService || referencesEnd !== data.byteLength) return chunk;
+    const padded = new Uint8Array(data.byteLength + instanceCount);
+    padded.set(data);
+    return {...chunk,payload:padded};
+  });
   const sceneProperties = new Set(['Name','CFrame','CoordinateFrame','Position','Size','Color','Color3','Color3uint8','Anchored','CanCollide','Transparency','Material']);
   normalized = normalized.filter(chunk => {
     if (chunk.type !== 'PROP') return (['INST','PRNT'].includes(chunk.type) || chunk.type === 'END' + String.fromCharCode(0));
@@ -1489,8 +1505,8 @@ async function importRobloxPlace(file) {
       const name = p.Name || node.Name || cls;
       const frame = p.CFrame || p.CoordinateFrame || {};
       const pos = p.Position || frame.Position || frame.position || frame;
-      const size = p.Size || {};
-      const rawColor = p.Color3 || p.Color || null;
+      const size = p.Size || p.size || {};
+      const rawColor = p.Color3 || p.Color3uint8 || p.Color || null;
       const colorValues = Array.isArray(rawColor) ? rawColor : rawColor && typeof rawColor === 'object'
         ? ['R','G','B'].map((key,i) => Number(rawColor[key] ?? rawColor[key.toLowerCase()] ?? rawColor[['r','g','b'][i]] ?? 0)) : null;
       const color = typeof rawColor === 'string' ? rawColor : colorValues
