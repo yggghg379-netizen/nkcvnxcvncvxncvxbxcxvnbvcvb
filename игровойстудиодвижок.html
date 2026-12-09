@@ -1423,13 +1423,28 @@ async function importRobloxPlace(file) {
       const frame = p.CFrame || p.CoordinateFrame || {};
       const pos = p.Position || frame.Position || frame.position || frame;
       const size = p.Size || {};
-      const color = p.Color3 || p.Color || '#888888';
-      const rotationValue = frame.Rotation || frame.rotation || p.Rotation || {};
-      const rotation = Array.isArray(rotationValue) ? rotationValue : [
+      const rawColor = p.Color3 || p.Color || null;
+      const color = typeof rawColor === 'string' ? rawColor : rawColor && typeof rawColor === 'object'
+        ? '#' + ['R','G','B'].map((key,index) => {
+            const value = Number(rawColor[key] ?? rawColor[key.toLowerCase()] ?? rawColor[['r','g','b'][index]] ?? 0);
+            return Math.round(Math.max(0,Math.min(1,value))*255).toString(16).padStart(2,'0');
+          }).join('') : '#888888';
+      const rotationValue = frame.Rotation || frame.rotation || p.Rotation || null;
+      let rotation = Array.isArray(rotationValue) ? rotationValue : rotationValue ? [
         Number(rotationValue.X ?? rotationValue.x ?? 0),
         Number(rotationValue.Y ?? rotationValue.y ?? 0),
         Number(rotationValue.Z ?? rotationValue.z ?? 0)
-      ];
+      ] : [0,0,0];
+      if (!rotationValue && ['R00','R01','R02','R10','R11','R12','R20','R21','R22'].some(key => frame[key] !== undefined)) {
+        const m = new THREE.Matrix4().set(
+          Number(frame.R00 ?? 1),Number(frame.R01 ?? 0),Number(frame.R02 ?? 0),0,
+          Number(frame.R10 ?? 0),Number(frame.R11 ?? 1),Number(frame.R12 ?? 0),0,
+          Number(frame.R20 ?? 0),Number(frame.R21 ?? 0),Number(frame.R22 ?? 1),0,
+          0,0,0,1
+        );
+        const e = new THREE.Euler().setFromRotationMatrix(m,'XYZ');
+        rotation = [e.x,e.y,e.z];
+      }
       const out = [];
       if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
         const xyz = v => Number(v?.X ?? v?.x ?? 0);
