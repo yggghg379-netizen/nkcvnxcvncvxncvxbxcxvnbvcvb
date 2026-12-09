@@ -1607,7 +1607,7 @@ async function decodeRobloxBinaryInWorker(buffer, onProgress) {
         self.postMessage({ok:false,error:{name:error?.name||'Error',message:error?.message||String(error),stack:error?.stack||''}});
       }
     };
-  \`;
+  `;
   const blob = new Blob([workerSource], {type:'text/javascript'});
   const url = URL.createObjectURL(blob);
   try {
