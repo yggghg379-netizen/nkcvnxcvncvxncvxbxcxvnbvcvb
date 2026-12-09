@@ -1090,6 +1090,7 @@ function filterToolboxCards() {
 
 document.getElementById('toolboxCategory').addEventListener('change', renderToolboxCategory);
 document.getElementById('toolboxSearch').addEventListener('input', filterToolboxCards);
+renderToolboxCategory();
 document.querySelectorAll('[data-ribbon-tab]').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('[data-ribbon-tab]').forEach(item => item.classList.toggle('active', item === tab));
   if (tab.dataset.ribbonTab === 'ui') openUiEditor();
