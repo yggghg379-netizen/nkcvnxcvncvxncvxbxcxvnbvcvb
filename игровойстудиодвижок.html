@@ -367,7 +367,7 @@ camera.position.set(10, 9, 13);
 const renderer = new THREE.WebGPURenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -1153,7 +1153,12 @@ document.getElementById('rbxlImportFile').addEventListener('change', async event
   const file = event.target.files?.[0];
   if (!file) return;
   try { await importRobloxPlace(file); }
-  catch (error) { console.error('[PINKORI Roblox import]', error); showToast('Roblox import failed: ' + (error.message || 'unsupported file')); }
+  catch (error) {
+    const details = error && typeof error === 'object' ? Object.getOwnPropertyNames(error).reduce((out,key) => { try { out[key] = error[key]; } catch {} return out; }, {}) : { value: String(error) };
+    console.error('[PINKORI Roblox import] failed:', { stage: typeof importStage === 'string' ? importStage : 'unknown', details, stack: error?.stack || null });
+    const message = error?.message || error?.toString?.() || 'Unknown import error';
+    showToast('Roblox import failed: ' + String(message).slice(0,110));
+  }
   finally { event.target.value = ''; }
 });
 const fileDropdown = document.getElementById('fileDropdown');
@@ -1491,13 +1496,18 @@ async function normalizeRobloxBinaryForParser(buffer) {
   return output.buffer;
 }
 async function importRobloxPlace(file) {
+  let importStage = 'checking file type';
   const ext = file.name.toLowerCase().split('.').pop();
   let data;
-  if (ext === 'rbxlx') data = parseRobloxXml(await file.text());
+  if (ext === 'rbxlx') { importStage = 'parsing Roblox XML'; data = parseRobloxXml(await file.text()); }
   else if (ext === 'rbxl') {
+    importStage = 'reading and normalizing Roblox binary chunks';
     const parserBuffer = await normalizeRobloxBinaryForParser(await file.arrayBuffer());
+    importStage = 'loading Roblox binary decoder';
     const {decode} = await import('https://cdn.jsdelivr.net/gh/MrSprinkleToes/rbxBinaryParser@master/dist/client/rbxBinaryParser.js');
+    importStage = 'decoding Roblox instances';
     const decoded = decode(parserBuffer);
+    importStage = 'converting decoded Roblox instances to 3D objects';
     const list = Array.isArray(decoded) ? decoded : (decoded?.Children || decoded?.children || []);
     const flatten = nodes => nodes.flatMap(node => {
       const p = node.Properties || node.properties || node;
@@ -1534,7 +1544,9 @@ async function importRobloxPlace(file) {
     });
     data = {format:'PINKORI_PROJECT',version:3,title:'Imported Roblox Place',objects:flatten(list),uiItems:[]};
   } else throw new Error('Choose a .rbxl or .rbxlx file.');
+  importStage = 'validating imported 3D objects';
   if (!data.objects.length) throw new Error('No supported 3D parts were found in this Roblox place.');
+  importStage = 'restoring the 3D scene';
   currentProjectHandle = null;
   currentProjectPassword = null;
   restoreScene(data);
@@ -1882,6 +1894,7 @@ function updateEditorCamera(delta) {
 }
 
 function animate() {
+  clock.update();
   const delta = Math.min(clock.getDelta(), 0.05);
   updateLightingTween(delta);
   updateDayNightCycle(delta);
@@ -1891,7 +1904,7 @@ function animate() {
   if (selected && !isPlaying) updateSelectionBox();
   renderer.render(scene, camera);
 }
-const clock = new THREE.Clock();
+const clock = new THREE.Timer();
 
 
 function uiEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
