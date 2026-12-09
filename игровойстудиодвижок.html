@@ -945,41 +945,7 @@ document.getElementById('luaRun').addEventListener('click', async () => {
   luaOutput.textContent = 'Loading Luau runtime…';
   try {
     const { runLuaScript } = await import('./lua.js');
-    const result = await runLuaScript(luaCode.value, {
-      object: luaEditorTarget,
-      log: message => { luaOutput.textContent = String(message).slice(0, 180); console.log('[PINKORI Lua]', message); },
-      wait: ms => new Promise(resolve => setTimeout(resolve, Math.max(0, Math.min(Number(ms) || 0, 5000)))),
-      lighting: {
-        setTimeOfDay, setAmbientLight, setSunIntensity, setFogColor, tweenTimeOfDay,
-        getTimeOfDay: () => lightingState.timeOfDay,
-        getSunIntensity: () => lightingState.sunIntensity,
-        getAmbientLight: () => lightingState.ambientColor,
-        getFogColor: () => lightingState.fogColor
-      },
-      engine: {
-        createPart: options => createPrimitive(options.type || 'Part', options),
-        removePart: mesh => {
-          scene.remove(mesh);
-          if (mesh.geometry) mesh.geometry.dispose();
-          if (mesh.material) {
-            if (Array.isArray(mesh.material)) mesh.material.forEach(material => material.dispose());
-            else mesh.material.dispose();
-          }
-          objects = objects.filter(item => item !== mesh);
-          if (selected === mesh) selectObject(null);
-          updateCounters();
-        },
-        attachPart: mesh => { if (mesh.parent !== scene) scene.add(mesh); },
-        getParts: () => [...objects],
-        refresh: () => {
-          refreshExplorer();
-          if (selected) buildInspector();
-          updateCounters();
-          recordHistory();
-        },
-        onChanged: () => {}
-      }
-    });
+    const result = await runLuaScript(luaCode.value, makeRuntimeScriptContext(luaEditorTarget));
     luaOutput.textContent = result || 'Script finished';
     refreshExplorer();
     buildInspector();
