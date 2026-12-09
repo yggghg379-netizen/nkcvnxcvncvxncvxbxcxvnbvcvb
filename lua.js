@@ -21,6 +21,60 @@ const colorToHex = value => {
   return String(value || '#4d91ff');
 };
 
+function makeVector3(x = 0, y = 0, z = 0) {
+  const vector = {
+    X: Number(x) || 0, Y: Number(y) || 0, Z: Number(z) || 0,
+    Dot(other) { return this.X * (other?.X ?? other?.x ?? 0) + this.Y * (other?.Y ?? other?.y ?? 0) + this.Z * (other?.Z ?? other?.z ?? 0); },
+    Cross(other) {
+      const ox = Number(other?.X ?? other?.x) || 0, oy = Number(other?.Y ?? other?.y) || 0, oz = Number(other?.Z ?? other?.z) || 0;
+      return makeVector3(this.Y * oz - this.Z * oy, this.Z * ox - this.X * oz, this.X * oy - this.Y * ox);
+    },
+    Lerp(other, alpha) {
+      const t = clamp(alpha, 0, 1);
+      return makeVector3(this.X + ((other?.X ?? other?.x ?? 0) - this.X) * t, this.Y + ((other?.Y ?? other?.y ?? 0) - this.Y) * t, this.Z + ((other?.Z ?? other?.z ?? 0) - this.Z) * t);
+    },
+    FuzzyEq(other, epsilon = 0.0001) {
+      return Math.abs(this.X - (other?.X ?? other?.x ?? 0)) <= epsilon &&
+        Math.abs(this.Y - (other?.Y ?? other?.y ?? 0)) <= epsilon &&
+        Math.abs(this.Z - (other?.Z ?? other?.z ?? 0)) <= epsilon;
+    },
+    Min(other) { return makeVector3(Math.min(this.X, other?.X ?? other?.x ?? 0), Math.min(this.Y, other?.Y ?? other?.y ?? 0), Math.min(this.Z, other?.Z ?? other?.z ?? 0)); },
+    Max(other) { return makeVector3(Math.max(this.X, other?.X ?? other?.x ?? 0), Math.max(this.Y, other?.Y ?? other?.y ?? 0), Math.max(this.Z, other?.Z ?? other?.z ?? 0)); },
+    Abs() { return makeVector3(Math.abs(this.X), Math.abs(this.Y), Math.abs(this.Z)); },
+    Floor() { return makeVector3(Math.floor(this.X), Math.floor(this.Y), Math.floor(this.Z)); },
+    Ceil() { return makeVector3(Math.ceil(this.X), Math.ceil(this.Y), Math.ceil(this.Z)); },
+    Sign() { return makeVector3(Math.sign(this.X), Math.sign(this.Y), Math.sign(this.Z)); },
+    ToString() { return `${this.X}, ${this.Y}, ${this.Z}`; }
+  };
+  Object.defineProperties(vector, {
+    Magnitude: { enumerable: true, get() { return Math.hypot(this.X, this.Y, this.Z); } },
+    Unit: { enumerable: true, get() { const length = this.Magnitude; return length > 0 ? makeVector3(this.X / length, this.Y / length, this.Z / length) : makeVector3(); } }
+  });
+  return vector;
+}
+
+function makeColor3(r = 0, g = 0, b = 0) {
+  const color = { R: clamp(r, 0, 1), G: clamp(g, 0, 1), B: clamp(b, 0, 1) };
+  color.Lerp = (other, alpha) => {
+    const t = clamp(alpha, 0, 1);
+    return makeColor3(color.R + ((other?.R ?? 0) - color.R) * t, color.G + ((other?.G ?? 0) - color.G) * t, color.B + ((other?.B ?? 0) - color.B) * t);
+  };
+  color.ToHex = () => colorToHex(color);
+  color.ToHSV = () => {
+    const max = Math.max(color.R, color.G, color.B), min = Math.min(color.R, color.G, color.B), delta = max - min;
+    let hue = 0;
+    if (delta) {
+      if (max === color.R) hue = ((color.G - color.B) / delta) % 6;
+      else if (max === color.G) hue = (color.B - color.R) / delta + 2;
+      else hue = (color.R - color.G) / delta + 4;
+      hue /= 6;
+      if (hue < 0) hue += 1;
+    }
+    return { H: hue, S: max === 0 ? 0 : delta / max, V: max };
+  };
+  return color;
+}
+
 class LuauSignal {
   constructor() { this.listeners = new Set(); }
   Connect(callback) {
@@ -227,6 +281,41 @@ class EngineInstance {
     };
     return this.ClassName === target || (inheritance[this.ClassName] || []).includes(target);
   }
+  Clone() {
+    const clone = new EngineInstance(this.ClassName, this._engine);
+    clone._name = this._name;
+    clone._position = { ...this.Position };
+    clone._rotation = { ...this.Rotation };
+    clone._size = { ...this.Size };
+    clone._color = this.Color;
+    clone._transparency = this.Transparency;
+    clone._visible = this.Visible;
+    clone._anchored = this.Anchored;
+    clone._canCollide = this.CanCollide;
+    clone._mass = this.Mass;
+    clone._friction = this.Friction;
+    clone._bounciness = this.Bounciness;
+    clone._linearVelocity = { ...this.AssemblyLinearVelocity };
+    clone._angularVelocity = { ...this.AssemblyAngularVelocity };
+    clone._attributes = { ...this._attributes };
+    for (const child of this._children) child.Clone().Parent = clone;
+    return clone;
+  }
+  FindFirstAncestor(name) {
+    let current = this.Parent;
+    while (current) { if (current.Name === String(name)) return current; current = current.Parent; }
+    return null;
+  }
+  FindFirstAncestorOfClass(className) {
+    let current = this.Parent;
+    while (current) { if (current.ClassName === String(className)) return current; current = current.Parent; }
+    return null;
+  }
+  FindFirstAncestorWhichIsA(className) {
+    let current = this.Parent;
+    while (current) { if (current.IsA(className)) return current; current = current.Parent; }
+    return null;
+  }
   GetFullName() {
     const names = [];
     let current = this;
@@ -367,14 +456,24 @@ export async function runLuaScript(source, context = {}) {
     }
   };
   const vector3 = {
-    new: (x = 0, y = 0, z = 0) => ({ X: Number(x) || 0, Y: Number(y) || 0, Z: Number(z) || 0 }),
-    zero: { X: 0, Y: 0, Z: 0 },
-    one: { X: 1, Y: 1, Z: 1 }
+    new: makeVector3,
+    zero: makeVector3(0, 0, 0),
+    one: makeVector3(1, 1, 1)
   };
   const color3 = {
-    new: (r, g, b) => ({ R: clamp(r, 0, 1), G: clamp(g, 0, 1), B: clamp(b, 0, 1) }),
-    fromRGB: (r, g, b) => ({ R: clamp(r, 0, 255) / 255, G: clamp(g, 0, 255) / 255, B: clamp(b, 0, 255) / 255 }),
-    fromHex: hex => colorToHex(hex)
+    new: makeColor3,
+    fromRGB: (r, g, b) => makeColor3(clamp(r, 0, 255) / 255, clamp(g, 0, 255) / 255, clamp(b, 0, 255) / 255),
+    fromHex: hex => {
+      const value = String(hex || '#000000').replace('#', '');
+      if (!/^[0-9a-f]{6}$/i.test(value)) throw new Error('Color3.fromHex expects a six-digit hex color');
+      return makeColor3(parseInt(value.slice(0, 2), 16) / 255, parseInt(value.slice(2, 4), 16) / 255, parseInt(value.slice(4, 6), 16) / 255);
+    },
+    fromHSV: (h, sat, value) => {
+      const hue = ((Number(h) || 0) % 1 + 1) % 1, s = clamp(sat, 0, 1), v = clamp(value, 0, 1);
+      const i = Math.floor(hue * 6), f = hue * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+      const channels = [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i % 6];
+      return makeColor3(...channels);
+    }
   };
   const sceneInstances = (engine.getParts?.() || []).map(mesh =>
     new EngineInstance(mesh.userData?.type || 'Part', engine, workspace, mesh)
@@ -391,13 +490,47 @@ export async function runLuaScript(source, context = {}) {
     print: (...args) => log('print', args),
     warn: (...args) => log('warn', args),
     wait: async seconds => new Promise(resolve => setTimeout(resolve, clamp(Number(seconds) * 1000, 0, 5000))),
-    task: { wait: async seconds => new Promise(resolve => setTimeout(resolve, clamp(Number(seconds) * 1000, 0, 5000))) },
+    task: {
+      wait: async seconds => new Promise(resolve => setTimeout(resolve, clamp(Number(seconds) * 1000, 0, 60000))),
+      spawn: (callback, ...args) => {
+        const thread = { Cancelled: false, _timer: null };
+        Promise.resolve().then(() => { if (!thread.Cancelled && typeof callback === 'function') return callback(...args); })
+          .catch(error => console.error('[PINKORI task.spawn]', error));
+        return thread;
+      },
+      defer: (callback, ...args) => {
+        const thread = { Cancelled: false, _timer: null };
+        queueMicrotask(() => { if (!thread.Cancelled && typeof callback === 'function') Promise.resolve(callback(...args)).catch(error => console.error('[PINKORI task.defer]', error)); });
+        return thread;
+      },
+      delay: (seconds, callback, ...args) => {
+        const thread = { Cancelled: false, _timer: null };
+        thread._timer = setTimeout(() => {
+          thread._timer = null;
+          if (!thread.Cancelled && typeof callback === 'function') Promise.resolve(callback(...args)).catch(error => console.error('[PINKORI task.delay]', error));
+        }, clamp(Number(seconds) * 1000, 0, 60000));
+        return thread;
+      },
+      cancel: thread => {
+        if (!thread || typeof thread !== 'object') return;
+        thread.Cancelled = true;
+        if (thread._timer !== null) clearTimeout(thread._timer);
+        thread._timer = null;
+      }
+    },
     game: Mutable(game),
     workspace: Mutable(workspace),
     script: Mutable(scriptObject),
     Instance: Mutable(instanceApi),
     Vector3: Mutable(vector3),
     Color3: Mutable(color3),
+    typeof: value => {
+      if (value instanceof EngineInstance) return 'Instance';
+      if (value && typeof value === 'object' && 'X' in value && 'Y' in value && 'Z' in value) return 'Vector3';
+      if (value && typeof value === 'object' && 'R' in value && 'G' in value && 'B' in value) return 'Color3';
+      if (value === null || value === undefined) return 'nil';
+      return Array.isArray(value) ? 'table' : typeof value;
+    },
     setName: name => { if (target) target.Name = name; },
     setColor: color => { if (target) target.Color = color; },
     setPosition: (x, y, z) => { if (target) target.Position = vector3.new(x, y, z); },
