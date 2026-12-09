@@ -1433,21 +1433,31 @@ async function normalizeRobloxBinaryForParser(buffer) {
     if (typeBytes[0] === 69 && typeBytes[1] === 78 && typeBytes[2] === 68 && typeBytes[3] === 0) break;
   }
   if (offset !== bytes.length) throw new Error('Roblox file has incomplete chunk data.');
-  if (!hasZstd) return buffer;
-  const {decompress} = await import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/esm/index.mjs');
-  const normalized = [];
-  for (const chunk of chunks) {
-    let payload = chunk.payload;
-    let compressedLength = chunk.compressedLength;
-    let uncompressedLength = chunk.uncompressedLength;
-    if (chunk.zstd) {
-      payload = decompress(chunk.payload);
-      if (payload.byteLength !== chunk.uncompressedLength) throw new Error('Roblox chunk decoded to an unexpected size.');
-      compressedLength = 0;
-      uncompressedLength = payload.byteLength;
+  let normalized = [];
+  if (hasZstd) {
+    const {decompress} = await import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/esm/index.mjs');
+    for (const chunk of chunks) {
+      let payload = chunk.payload;
+      if (chunk.zstd) {
+        payload = decompress(chunk.payload);
+        if (payload.byteLength !== chunk.uncompressedLength) throw new Error('Roblox chunk decoded to an unexpected size.');
+      }
+      normalized.push({type:chunk.type,payload});
     }
-    normalized.push({type:chunk.type,compressedLength,uncompressedLength,reserved:chunk.reserved,payload});
+  } else {
+    normalized = chunks.map(chunk => ({type:chunk.type,payload:chunk.payload}));
   }
+  const sceneProperties = new Set(['Name','CFrame','CoordinateFrame','Position','Size','Color','Color3','Color3uint8','Anchored','CanCollide','Transparency','Material']);
+  normalized = normalized.filter(chunk => {
+    if (chunk.type !== 'PROP') return ['INST','PRNT','END\\0'].includes(chunk.type);
+    const data = chunk.payload;
+    if (data.byteLength < 9) return false;
+    const dv = new DataView(data.buffer,data.byteOffset,data.byteLength);
+    const nameLength = dv.getUint32(4,true);
+    if (nameLength < 1 || 8 + nameLength >= data.byteLength) return false;
+    const name = new TextDecoder().decode(data.subarray(8,8 + nameLength));
+    return sceneProperties.has(name);
+  });
   const total = 32 + normalized.reduce((n,c) => n + 16 + c.payload.byteLength, 0);
   const output = new Uint8Array(total);
   output.set(bytes.subarray(0,32));
@@ -1456,15 +1466,14 @@ async function normalizeRobloxBinaryForParser(buffer) {
   const encoder = new TextEncoder();
   for (const chunk of normalized) {
     output.set(encoder.encode(chunk.type),cursor);
-    outView.setUint32(cursor + 4,chunk.compressedLength,true);
-    outView.setUint32(cursor + 8,chunk.uncompressedLength,true);
-    outView.setUint32(cursor + 12,chunk.reserved,true);
+    outView.setUint32(cursor + 4,0,true);
+    outView.setUint32(cursor + 8,chunk.payload.byteLength,true);
+    outView.setUint32(cursor + 12,0,true);
     output.set(chunk.payload,cursor + 16);
     cursor += 16 + chunk.payload.byteLength;
   }
   return output.buffer;
 }
-
 async function importRobloxPlace(file) {
   const ext = file.name.toLowerCase().split('.').pop();
   let data;
