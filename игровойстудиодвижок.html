@@ -1353,7 +1353,21 @@ function xmlRobloxValue(node) {
   }
   if (tag === 'CoordinateFrame' || tag === 'CFrame') {
     const p = node.querySelector(':scope > Position');
-    return { position: {x:Number(p?.querySelector(':scope > X')?.textContent||0),y:Number(p?.querySelector(':scope > Y')?.textContent||0),z:Number(p?.querySelector(':scope > Z')?.textContent||0)} };
+    const read = key => Number((p?.querySelector(':scope > '+key) || node.querySelector(':scope > '+key))?.textContent || 0);
+    const x = read('X'), y = read('Y'), z = read('Z');
+    const hasRotation = ['R00','R01','R02','R10','R11','R12','R20','R21','R22'].some(key => node.querySelector(':scope > '+key));
+    let rotation = [0,0,0];
+    if (hasRotation) {
+      const m = new THREE.Matrix4().set(
+        read('R00'),read('R01'),read('R02'),x,
+        read('R10'),read('R11'),read('R12'),y,
+        read('R20'),read('R21'),read('R22'),z,
+        0,0,0,1
+      );
+      const e = new THREE.Euler().setFromRotationMatrix(m,'XYZ');
+      rotation = [e.x,e.y,e.z];
+    }
+    return { position: {x,y,z}, rotation };
   }
   if (tag === 'bool') return text === 'true';
   if (tag === 'int' || tag === 'int64' || tag === 'float' || tag === 'double' || tag === 'token') return Number(text);
@@ -1385,7 +1399,7 @@ function parseRobloxXml(xmlText) {
     if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
       const p = cframe.position || {x:0,y:0,z:0};
       const sx = Number(size.x ?? 4), sy = Number(size.y ?? 1), sz = Number(size.z ?? 2);
-      result.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[p.x,p.y,p.z],scale:[Math.max(.01,sx/1.25),Math.max(.01,sy/1.25),Math.max(.01,sz/1.25)],color,anchored:props.Anchored!==false,canCollide:props.CanCollide!==false,visible:props.Transparency!==1,opacity:1-Math.max(0,Math.min(1,Number(props.Transparency)||0)),robloxClass:cls,material});
+      result.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[p.x,p.y,p.z],rotation:cframe.rotation||[0,0,0],scale:[Math.max(.01,sx/1.25),Math.max(.01,sy/1.25),Math.max(.01,sz/1.25)],color,anchored:props.Anchored!==false,canCollide:props.CanCollide!==false,visible:props.Transparency!==1,opacity:1-Math.max(0,Math.min(1,Number(props.Transparency)||0)),robloxClass:cls,material});
     } else if (cls === 'Model' || cls === 'Folder') {
       for (const child of children) if (child && child.__sceneObject) result.push(child.__sceneObject);
     }
@@ -1406,13 +1420,20 @@ async function importRobloxPlace(file) {
       const p = node.Properties || node.properties || node;
       const cls = node.ClassName || node.className || p.ClassName || 'Part';
       const name = p.Name || node.Name || cls;
-      const pos = p.Position || p.CFrame?.Position || {};
+      const frame = p.CFrame || p.CoordinateFrame || {};
+      const pos = p.Position || frame.Position || frame.position || frame;
       const size = p.Size || {};
       const color = p.Color3 || p.Color || '#888888';
+      const rotationValue = frame.Rotation || frame.rotation || p.Rotation || {};
+      const rotation = Array.isArray(rotationValue) ? rotationValue : [
+        Number(rotationValue.X ?? rotationValue.x ?? 0),
+        Number(rotationValue.Y ?? rotationValue.y ?? 0),
+        Number(rotationValue.Z ?? rotationValue.z ?? 0)
+      ];
       const out = [];
       if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
         const xyz = v => Number(v?.X ?? v?.x ?? 0);
-        out.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[xyz(pos),Number(pos.Y??pos.y??0),Number(pos.Z??pos.z??0)],scale:[Math.max(.01,Number(size.X??size.x??4)/1.25),Math.max(.01,Number(size.Y??size.y??1)/1.25),Math.max(.01,Number(size.Z??size.z??2)/1.25)],color:typeof color==='string'?color:'#888888',anchored:p.Anchored!==false,canCollide:p.CanCollide!==false,robloxClass:cls});
+        out.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[xyz(pos),Number(pos.Y??pos.y??0),Number(pos.Z??pos.z??0)],rotation,scale:[Math.max(.01,Number(size.X??size.x??4)/1.25),Math.max(.01,Number(size.Y??size.y??1)/1.25),Math.max(.01,Number(size.Z??size.z??2)/1.25)],color:typeof color==='string'?color:'#888888',anchored:p.Anchored!==false,canCollide:p.CanCollide!==false,robloxClass:cls});
       }
       out.push(...flatten(node.Children || node.children || []));
       return out;
