@@ -1495,7 +1495,7 @@ async function normalizeRobloxBinaryForParser(buffer) {
   return output.buffer;
 }
 async function decodeRobloxBinaryInWorker(buffer, onProgress) {
-  const workerSource = String.raw\`
+  const workerSource = String.raw`
     self.onmessage = async event => {
       try {
         const buffer = event.data;
