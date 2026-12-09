@@ -592,8 +592,7 @@ function createPrimitive(type, options = {}) {
   }
   scene.add(mesh);
   objects.push(mesh);
-  refreshExplorer();
-  updateCounters();
+  if (!options.deferRefresh) { refreshExplorer(); updateCounters(); }
   return mesh;
 }
 function serializeObject(object) {
@@ -1495,53 +1494,190 @@ async function normalizeRobloxBinaryForParser(buffer) {
   }
   return output.buffer;
 }
+async function decodeRobloxBinaryInWorker(buffer, onProgress) {
+  const workerSource = String.raw\`
+    self.onmessage = async event => {
+      try {
+        const buffer = event.data;
+        const bytes = new Uint8Array(buffer);
+        const view = new DataView(buffer);
+        const signature = [60,114,111,98,108,111,120,33,137,255,13,10,26,10,0,0];
+        if (bytes.length < 32 || !signature.every((v,i) => bytes[i] === v)) throw new Error('Invalid Roblox binary header.');
+        const chunks = [];
+        let offset = 32, hasZstd = false;
+        while (offset + 16 <= bytes.length) {
+          const typeBytes = bytes.subarray(offset, offset + 4);
+          const type = new TextDecoder().decode(typeBytes);
+          const compressedLength = view.getUint32(offset + 4, true);
+          const uncompressedLength = view.getUint32(offset + 8, true);
+          const length = compressedLength || uncompressedLength;
+          const start = offset + 16;
+          if (start + length > bytes.length) throw new Error('Invalid Roblox chunk length.');
+          const payload = bytes.slice(start, start + length);
+          const zstd = payload.length >= 4 && payload[0] === 40 && payload[1] === 181 && payload[2] === 47 && payload[3] === 253;
+          hasZstd ||= zstd;
+          chunks.push({type,payload,uncompressedLength,zstd});
+          offset = start + length;
+          if (typeBytes[0] === 69 && typeBytes[1] === 78 && typeBytes[2] === 68 && typeBytes[3] === 0) break;
+        }
+        if (offset !== bytes.length) throw new Error('Roblox file has incomplete chunk data.');
+        let normalized = [];
+        if (hasZstd) {
+          const {decompress} = await import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/esm/index.mjs');
+          for (const chunk of chunks) {
+            let payload = chunk.payload;
+            if (chunk.zstd) {
+              payload = decompress(chunk.payload);
+              if (payload.byteLength !== chunk.uncompressedLength) throw new Error('Roblox chunk decoded to an unexpected size.');
+            }
+            normalized.push({type:chunk.type,payload});
+          }
+        } else normalized = chunks.map(chunk => ({type:chunk.type,payload:chunk.payload}));
+        normalized = normalized.map(chunk => {
+          if (chunk.type !== 'INST') return chunk;
+          const data = chunk.payload;
+          if (data.byteLength < 13) return chunk;
+          const dv = new DataView(data.buffer,data.byteOffset,data.byteLength);
+          const nameLength = dv.getUint32(4,true);
+          const serviceOffset = 8 + nameLength;
+          if (serviceOffset + 5 > data.byteLength) return chunk;
+          const hasService = data[serviceOffset] !== 0;
+          const count = dv.getUint32(serviceOffset + 1,true);
+          const refsEnd = serviceOffset + 5 + count * 4;
+          if (hasService || refsEnd !== data.byteLength) return chunk;
+          const padded = new Uint8Array(data.byteLength + count);
+          padded.set(data);
+          return {...chunk,payload:padded};
+        });
+        const keep = new Set(['Name','CFrame','CoordinateFrame','Position','Size','size','Color','Color3','Color3uint8','Anchored','CanCollide','Transparency','Material']);
+        normalized = normalized.filter(chunk => {
+          if (chunk.type !== 'PROP') return ['INST','PRNT'].includes(chunk.type) || chunk.type === 'END\\0';
+          const data = chunk.payload;
+          if (data.byteLength < 9) return false;
+          const dv = new DataView(data.buffer,data.byteOffset,data.byteLength);
+          const nameLength = dv.getUint32(4,true);
+          if (nameLength < 1 || 8 + nameLength >= data.byteLength) return false;
+          return keep.has(new TextDecoder().decode(data.subarray(8,8 + nameLength)));
+        });
+        const total = 32 + normalized.reduce((n,c) => n + 16 + c.payload.byteLength, 0);
+        const output = new Uint8Array(total);
+        output.set(bytes.subarray(0,32));
+        const outView = new DataView(output.buffer);
+        let cursor = 32;
+        const encoder = new TextEncoder();
+        for (const chunk of normalized) {
+          output.set(encoder.encode(chunk.type),cursor);
+          outView.setUint32(cursor + 4,0,true);
+          outView.setUint32(cursor + 8,chunk.payload.byteLength,true);
+          outView.setUint32(cursor + 12,0,true);
+          output.set(chunk.payload,cursor + 16);
+          cursor += 16 + chunk.payload.byteLength;
+        }
+        self.postMessage({progress:'Decoding Roblox instances…'});
+        const {decode} = await import('https://cdn.jsdelivr.net/gh/MrSprinkleToes/rbxBinaryParser@master/dist/client/rbxBinaryParser.js');
+        const decoded = decode(output.buffer);
+        const roots = Array.isArray(decoded) ? decoded : (decoded?.Children || decoded?.children || []);
+        const allowed = ['Name','CFrame','CoordinateFrame','Position','Size','size','Color','Color3','Color3uint8','Anchored','CanCollide','Transparency','Material'];
+        const copyValue = (value, depth=0) => {
+          if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+          if (depth > 5) return null;
+          if (Array.isArray(value) || ArrayBuffer.isView(value)) return Array.from(value, v => copyValue(v,depth+1));
+          if (typeof value === 'object') {
+            const out = {};
+            for (const key of Object.keys(value).slice(0,40)) {
+              try { const v=value[key]; if (typeof v !== 'function') out[key]=copyValue(v,depth+1); } catch {}
+            }
+            return out;
+          }
+          return null;
+        };
+        const packNode = (node, depth=0) => {
+          if (!node || depth > 100) return null;
+          const props = node.Properties || node.properties || node;
+          const packed = {ClassName:node.ClassName || node.className || props.ClassName || 'Part',Properties:{}};
+          for (const key of allowed) if (props[key] !== undefined) packed.Properties[key]=copyValue(props[key]);
+          const children = node.Children || node.children || [];
+          packed.Children = [];
+          for (const child of children) { const item=packNode(child,depth+1); if(item) packed.Children.push(item); }
+          return packed;
+        };
+        const packedRoots = roots.map(node => packNode(node)).filter(Boolean);
+        self.postMessage({ok:true,roots:packedRoots});
+      } catch (error) {
+        self.postMessage({ok:false,error:{name:error?.name||'Error',message:error?.message||String(error),stack:error?.stack||''}});
+      }
+    };
+  \`;
+  const blob = new Blob([workerSource], {type:'text/javascript'});
+  const url = URL.createObjectURL(blob);
+  try {
+    return await new Promise((resolve,reject) => {
+      const worker = new Worker(url, {type:'module'});
+      const cleanup = () => { worker.terminate(); URL.revokeObjectURL(url); };
+      worker.onmessage = event => {
+        if (event.data?.progress) { onProgress?.(event.data.progress); return; }
+        cleanup();
+        if (event.data?.ok) resolve(event.data.roots);
+        else reject(Object.assign(new Error(event.data?.error?.message || 'Roblox worker failed'), {name:event.data?.error?.name || 'Error',stack:event.data?.error?.stack || ''}));
+      };
+      worker.onerror = event => { cleanup(); reject(new Error(event.message || 'Roblox import worker failed to start.')); };
+      worker.postMessage(buffer, [buffer]);
+    });
+  } finally { URL.revokeObjectURL(url); }
+}
+
 async function importRobloxPlace(file) {
   let importStage = 'checking file type';
   const ext = file.name.toLowerCase().split('.').pop();
   let data;
   if (ext === 'rbxlx') { importStage = 'parsing Roblox XML'; data = parseRobloxXml(await file.text()); }
   else if (ext === 'rbxl') {
-    importStage = 'reading and normalizing Roblox binary chunks';
-    const parserBuffer = await normalizeRobloxBinaryForParser(await file.arrayBuffer());
-    importStage = 'loading Roblox binary decoder';
-    const {decode} = await import('https://cdn.jsdelivr.net/gh/MrSprinkleToes/rbxBinaryParser@master/dist/client/rbxBinaryParser.js');
-    importStage = 'decoding Roblox instances';
-    const decoded = decode(parserBuffer);
+    importStage = 'decoding Roblox binary in background worker';
+    const roots = await decodeRobloxBinaryInWorker(await file.arrayBuffer(), message => showToast(message));
     importStage = 'converting decoded Roblox instances to 3D objects';
+    const list = roots;
+
     const list = Array.isArray(decoded) ? decoded : (decoded?.Children || decoded?.children || []);
-    const flatten = nodes => nodes.flatMap(node => {
-      const p = node.Properties || node.properties || node;
-      const cls = node.ClassName || node.className || p.ClassName || 'Part';
-      const name = p.Name || node.Name || cls;
-      const frame = p.CFrame || p.CoordinateFrame || {};
-      const pos = p.Position || frame.Position || frame.position || frame;
-      const size = p.Size || p.size || {};
-      const rawColor = p.Color3 || p.Color3uint8 || p.Color || null;
-      const colorValues = Array.isArray(rawColor) ? rawColor : rawColor && typeof rawColor === 'object'
-        ? ['R','G','B'].map((key,i) => Number(rawColor[key] ?? rawColor[key.toLowerCase()] ?? rawColor[['r','g','b'][i]] ?? 0)) : null;
-      const color = typeof rawColor === 'string' ? rawColor : colorValues
-        ? '#' + colorValues.slice(0,3).map(v => Math.round(Math.max(0,Math.min(1,Number(v)||0))*255).toString(16).padStart(2,'0')).join('') : '#888888';
-      const rotationValue = frame.Rotation || frame.rotation || p.Rotation || null;
-      let rotation = Array.isArray(rotationValue) ? rotationValue : rotationValue ? [
-        Number(rotationValue.X ?? rotationValue.x ?? 0),Number(rotationValue.Y ?? rotationValue.y ?? 0),Number(rotationValue.Z ?? rotationValue.z ?? 0)
-      ] : [0,0,0];
-      if (!rotationValue && ['R00','R01','R02','R10','R11','R12','R20','R21','R22'].some(key => frame[key] !== undefined)) {
-        const matrix = new THREE.Matrix4().set(
-          Number(frame.R00 ?? 1),Number(frame.R01 ?? 0),Number(frame.R02 ?? 0),0,
-          Number(frame.R10 ?? 0),Number(frame.R11 ?? 1),Number(frame.R12 ?? 0),0,
-          Number(frame.R20 ?? 0),Number(frame.R21 ?? 0),Number(frame.R22 ?? 1),0,0,0,0,1
-        );
-        const euler = new THREE.Euler().setFromRotationMatrix(matrix,'XYZ');
-        rotation = [euler.x,euler.y,euler.z];
+    const flatten = nodes => {
+      const result = [];
+      const stack = [...nodes].reverse();
+      const supported = new Set(['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation']);
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node) continue;
+        const p = node.Properties || node.properties || node;
+        const cls = node.ClassName || node.className || p.ClassName || 'Part';
+        const name = p.Name || node.Name || cls;
+        const frame = p.CFrame || p.CoordinateFrame || {};
+        const pos = p.Position || frame.Position || frame.position || frame;
+        const size = p.Size || p.size || {};
+        const rawColor = p.Color3 || p.Color3uint8 || p.Color || null;
+        const colorValues = Array.isArray(rawColor) ? rawColor : rawColor && typeof rawColor === 'object'
+          ? ['R','G','B'].map((key,i) => Number(rawColor[key] ?? rawColor[key.toLowerCase()] ?? rawColor[['r','g','b'][i]] ?? 0)) : null;
+        const color = typeof rawColor === 'string' ? rawColor : colorValues
+          ? '#' + colorValues.slice(0,3).map(v => Math.round(Math.max(0,Math.min(1,Number(v)||0))*255).toString(16).padStart(2,'0')).join('') : '#888888';
+        const rotationValue = frame.Rotation || frame.rotation || p.Rotation || null;
+        let rotation = Array.isArray(rotationValue) ? rotationValue : rotationValue ? [
+          Number(rotationValue.X ?? rotationValue.x ?? 0),Number(rotationValue.Y ?? rotationValue.y ?? 0),Number(rotationValue.Z ?? rotationValue.z ?? 0)
+        ] : [0,0,0];
+        if (!rotationValue && ['R00','R01','R02','R10','R11','R12','R20','R21','R22'].some(key => frame[key] !== undefined)) {
+          const matrix = new THREE.Matrix4().set(
+            Number(frame.R00 ?? 1),Number(frame.R01 ?? 0),Number(frame.R02 ?? 0),0,
+            Number(frame.R10 ?? 0),Number(frame.R11 ?? 1),Number(frame.R12 ?? 0),0,
+            Number(frame.R20 ?? 0),Number(frame.R21 ?? 0),Number(frame.R22 ?? 1),0,0,0,0,1
+          );
+          const euler = new THREE.Euler().setFromRotationMatrix(matrix,'XYZ');
+          rotation = [euler.x,euler.y,euler.z];
+        }
+        const coord = (v,upper,lower,fallback=0) => Number(v?.[upper] ?? v?.[lower] ?? fallback);
+        if (supported.has(cls) && result.length < 5000) {
+          result.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[coord(pos,'X','x'),coord(pos,'Y','y'),coord(pos,'Z','z')],rotation,scale:[Math.max(.01,coord(size,'X','x',4)/1.25),Math.max(.01,coord(size,'Y','y',1)/1.25),Math.max(.01,coord(size,'Z','z',2)/1.25)],color,anchored:p.Anchored!==false,canCollide:p.CanCollide!==false,robloxClass:cls});
+        }
+        const children = node.Children || node.children || [];
+        for (let i=children.length-1;i>=0;i--) stack.push(children[i]);
       }
-      const coord = (v,upper,lower,fallback=0) => Number(v?.[upper] ?? v?.[lower] ?? fallback);
-      const out = [];
-      if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
-        out.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[coord(pos,'X','x'),coord(pos,'Y','y'),coord(pos,'Z','z')],rotation,scale:[Math.max(.01,coord(size,'X','x',4)/1.25),Math.max(.01,coord(size,'Y','y',1)/1.25),Math.max(.01,coord(size,'Z','z',2)/1.25)],color,anchored:p.Anchored!==false,canCollide:p.CanCollide!==false,robloxClass:cls});
-      }
-      out.push(...flatten(node.Children || node.children || []));
-      return out;
-    });
+      return result;
+    };
     data = {format:'PINKORI_PROJECT',version:3,title:'Imported Roblox Place',objects:flatten(list),uiItems:[]};
   } else throw new Error('Choose a .rbxl or .rbxlx file.');
   importStage = 'validating imported 3D objects';
@@ -1549,10 +1685,17 @@ async function importRobloxPlace(file) {
   importStage = 'restoring the 3D scene';
   currentProjectHandle = null;
   currentProjectPassword = null;
-  restoreScene(data);
+  restoreScene({...data,objects:[]});
+  for (let i=0;i<data.objects.length;i+=80) {
+    for (const item of data.objects.slice(i,i+80)) createPrimitive(item.type || 'Part', {...item,deferRefresh:true});
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  refreshExplorer();
+  updateCounters();
+  selectObject(objects[0] || null);
   recordHistory();
   setStatus('Imported Roblox place · ' + data.objects.length + ' objects');
-  showToast('Imported ' + data.objects.length + ' 3D objects from ' + file.name);
+  showToast('Imported ' + data.objects.length + ' 3D objects' + (data.objects.length >= 5000 ? ' (5,000 object display limit)' : '') + ' from ' + file.name);
 }
 function applyOpenedProject(data, filename) {
   if (data.title) setProjectName(data.title);
