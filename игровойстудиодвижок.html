@@ -1449,7 +1449,7 @@ async function normalizeRobloxBinaryForParser(buffer) {
   }
   const sceneProperties = new Set(['Name','CFrame','CoordinateFrame','Position','Size','Color','Color3','Color3uint8','Anchored','CanCollide','Transparency','Material']);
   normalized = normalized.filter(chunk => {
-    if (chunk.type !== 'PROP') return ['INST','PRNT','END\\0'].includes(chunk.type);
+    if (chunk.type !== 'PROP') return (['INST','PRNT'].includes(chunk.type) || chunk.type === 'END' + String.fromCharCode(0));
     const data = chunk.payload;
     if (data.byteLength < 9) return false;
     const dv = new DataView(data.buffer,data.byteOffset,data.byteLength);
