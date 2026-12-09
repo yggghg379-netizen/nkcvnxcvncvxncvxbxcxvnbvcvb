@@ -190,7 +190,7 @@ button{color:inherit;cursor:pointer}
 </header>
 <nav class="menu-bar">
   <button class="menu-item" id="fileMenu">File</button>
-  <div class="file-dropdown" id="fileDropdown" hidden><button type="button" data-file-action="new">New <span class="shortcut">Ctrl+N</span></button><button type="button" data-file-action="open">Open… <span class="shortcut">Ctrl+O</span></button><div class="file-separator"></div><button type="button" data-file-action="save">Save <span class="shortcut">Ctrl+S</span></button><button type="button" data-file-action="saveas">Save As… <span class="shortcut">Ctrl+Shift+S</span></button></div>
+  <div class="file-dropdown" id="fileDropdown" hidden><button type="button" data-file-action="new">New <span class="shortcut">Ctrl+N</span></button><button type="button" data-file-action="open">Open… <span class="shortcut">Ctrl+O</span></button><button type="button" data-file-action="open-rbxl">Open in (.rbxl) <span class="shortcut">Roblox Place</span></button><div class="file-separator"></div><button type="button" data-file-action="save">Save <span class="shortcut">Ctrl+S</span></button><button type="button" data-file-action="saveas">Save As… <span class="shortcut">Ctrl+Shift+S</span></button></div>
   <button class="menu-item" id="editMenu">Edit</button>
   <button class="menu-item" id="viewMenu">View</button>
   <button class="menu-item" id="addMenu">Plugins</button>
@@ -311,6 +311,7 @@ button{color:inherit;cursor:pointer}
   </section>
 </div>
 <input type="file" id="importFile" accept=".pinkori,.json,application/json" class="hidden">
+<input type="file" id="rbxlImportFile" accept=".rbxl,.rbxlx" class="hidden">
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1148,6 +1149,13 @@ document.getElementById('saveBtn').addEventListener('click', saveScene);
 document.getElementById('exportBtn').addEventListener('click', saveProjectFile);
 document.getElementById('importBtn').addEventListener('click', openProjectFile);
 document.getElementById('importFile').addEventListener('change', importScene);
+document.getElementById('rbxlImportFile').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try { await importRobloxPlace(file); }
+  catch (error) { console.error('[PINKORI Roblox import]', error); showToast('Roblox import failed: ' + (error.message || 'unsupported file')); }
+  finally { event.target.value = ''; }
+});
 const fileDropdown = document.getElementById('fileDropdown');
 const fileMenuButton = document.getElementById('fileMenu');
 function closeFileMenu() { fileDropdown.hidden = true; fileMenuButton.classList.remove('active'); }
@@ -1163,6 +1171,7 @@ fileDropdown.addEventListener('click', event => {
   closeFileMenu();
   if (action === 'new') createNewProject();
   else if (action === 'open') openProjectFile();
+  else if (action === 'open-rbxl') document.getElementById('rbxlImportFile').click();
   else if (action === 'save') saveScene();
   else if (action === 'saveas') saveProjectFile();
 });
@@ -1323,6 +1332,102 @@ async function openProjectFile() {
   }
   document.getElementById('importFile').click();
 }
+
+function xmlRobloxValue(node) {
+  if (!node) return null;
+  const tag = node.tagName;
+  const text = node.textContent?.trim() || '';
+  if (tag === 'Vector3' || tag === 'Vector2') {
+    const x = Number(node.querySelector(':scope > X')?.textContent || 0);
+    const y = Number(node.querySelector(':scope > Y')?.textContent || 0);
+    const z = Number(node.querySelector(':scope > Z')?.textContent || 0);
+    return { x, y, z };
+  }
+  if (tag === 'Color3uint8') {
+    const n = Number(text) >>> 0;
+    return '#' + ((n >> 16) & 255).toString(16).padStart(2,'0') + ((n >> 8) & 255).toString(16).padStart(2,'0') + (n & 255).toString(16).padStart(2,'0');
+  }
+  if (tag === 'Color3') {
+    const c = ['R','G','B'].map(k => Number(node.querySelector(':scope > '+k)?.textContent || 0));
+    return '#' + c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
+  }
+  if (tag === 'CoordinateFrame' || tag === 'CFrame') {
+    const p = node.querySelector(':scope > Position');
+    return { position: {x:Number(p?.querySelector(':scope > X')?.textContent||0),y:Number(p?.querySelector(':scope > Y')?.textContent||0),z:Number(p?.querySelector(':scope > Z')?.textContent||0)} };
+  }
+  if (tag === 'bool') return text === 'true';
+  if (tag === 'int' || tag === 'int64' || tag === 'float' || tag === 'double' || tag === 'token') return Number(text);
+  if (tag === 'string' || tag === 'ProtectedString' || tag === 'Content') return text;
+  return text;
+}
+function parseRobloxXml(xmlText) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Invalid Roblox XML place file.');
+  const root = doc.querySelector('roblox');
+  if (!root) throw new Error('This is not a Roblox .rbxlx file.');
+  const result = [];
+  const mapType = cls => ({
+    Part:'Part', MeshPart:'Part', UnionOperation:'Part', WedgePart:'Part', CornerWedgePart:'Part',
+    SpawnLocation:'SpawnLocation', TrussPart:'Part', Seat:'Part', VehicleSeat:'Part',
+    Model:'Model', Folder:'Folder'
+  }[cls] || null);
+  const readItem = item => {
+    const cls = item.getAttribute('class') || 'Instance';
+    const props = {};
+    const propRoot = item.querySelector(':scope > Properties');
+    if (propRoot) for (const p of [...propRoot.children]) props[p.getAttribute('name')] = xmlRobloxValue(p.firstElementChild);
+    const children = [...item.children].filter(el => el.tagName === 'Item').flatMap(readItem);
+    const name = String(props.Name || cls);
+    const cframe = props.CFrame || props.CoordinateFrame || {};
+    const size = props.Size || {};
+    const color = props.Color || props.Color3uint8 || '#8b8b8b';
+    const material = props.Material;
+    if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
+      const p = cframe.position || {x:0,y:0,z:0};
+      const sx = Number(size.x ?? 4), sy = Number(size.y ?? 1), sz = Number(size.z ?? 2);
+      result.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[p.x,p.y,p.z],scale:[Math.max(.01,sx/1.25),Math.max(.01,sy/1.25),Math.max(.01,sz/1.25)],color,anchored:props.Anchored!==false,canCollide:props.CanCollide!==false,visible:props.Transparency!==1,opacity:1-Math.max(0,Math.min(1,Number(props.Transparency)||0)),robloxClass:cls,material});
+    } else if (cls === 'Model' || cls === 'Folder') {
+      for (const child of children) if (child && child.__sceneObject) result.push(child.__sceneObject);
+    }
+    return children;
+  };
+  for (const item of [...root.children].filter(el=>el.tagName==='Item')) readItem(item);
+  return {format:'PINKORI_PROJECT',version:3,title:'Imported Roblox Place',objects:result,uiItems:[]};
+}
+async function importRobloxPlace(file) {
+  const ext = file.name.toLowerCase().split('.').pop();
+  let data;
+  if (ext === 'rbxlx') data = parseRobloxXml(await file.text());
+  else if (ext === 'rbxl') {
+    const { decode } = await import('https://cdn.jsdelivr.net/gh/MrSprinkleToes/rbxBinaryParser@master/dist/client/rbxBinaryParser.js');
+    const decoded = decode(await file.arrayBuffer());
+    const list = Array.isArray(decoded) ? decoded : (decoded?.Children || decoded?.children || []);
+    const flatten = nodes => nodes.flatMap(node => {
+      const p = node.Properties || node.properties || node;
+      const cls = node.ClassName || node.className || p.ClassName || 'Part';
+      const name = p.Name || node.Name || cls;
+      const pos = p.Position || p.CFrame?.Position || {};
+      const size = p.Size || {};
+      const color = p.Color3 || p.Color || '#888888';
+      const out = [];
+      if (['Part','MeshPart','UnionOperation','WedgePart','CornerWedgePart','TrussPart','Seat','VehicleSeat','SpawnLocation'].includes(cls)) {
+        const xyz = v => Number(v?.X ?? v?.x ?? 0);
+        out.push({type:cls==='SpawnLocation'?'SpawnLocation':'Part',name,position:[xyz(pos),Number(pos.Y??pos.y??0),Number(pos.Z??pos.z??0)],scale:[Math.max(.01,Number(size.X??size.x??4)/1.25),Math.max(.01,Number(size.Y??size.y??1)/1.25),Math.max(.01,Number(size.Z??size.z??2)/1.25)],color:typeof color==='string'?color:'#888888',anchored:p.Anchored!==false,canCollide:p.CanCollide!==false,robloxClass:cls});
+      }
+      out.push(...flatten(node.Children || node.children || []));
+      return out;
+    });
+    data = {format:'PINKORI_PROJECT',version:3,title:'Imported Roblox Place',objects:flatten(list),uiItems:[]};
+  } else throw new Error('Choose a .rbxl or .rbxlx file.');
+  if (!data.objects.length) throw new Error('No supported 3D parts were found in this Roblox place.');
+  currentProjectHandle = null;
+  currentProjectPassword = null;
+  restoreScene(data);
+  recordHistory();
+  setStatus('Imported Roblox place · ' + data.objects.length + ' objects');
+  showToast('Imported ' + data.objects.length + ' 3D objects from ' + file.name);
+}
+
 function applyOpenedProject(data, filename) {
   if (data.title) setProjectName(data.title);
   restoreScene(data);
