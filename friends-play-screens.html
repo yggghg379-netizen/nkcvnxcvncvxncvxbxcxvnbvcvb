@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PINKORI · Friends in Game · Screen Preview</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#090b10;color:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1d2b4c 0,transparent 55%),#090b10;padding:32px 18px}
+.wrap{max-width:1080px;margin:auto}.eyebrow{color:#7f9fff;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+h1{font-size:clamp(25px,4vw,38px);margin:9px 0 7px}.lead{color:#929bad;margin:0 0 26px;font-size:14px}
+.stage{position:relative;min-height:590px;border:1px solid #252d3b;border-radius:22px;overflow:hidden;background:linear-gradient(140deg,#1a2232,#111722 55%,#10131b);box-shadow:0 28px 90px #0008}
+.scene{position:absolute;inset:0;opacity:.8;background:radial-gradient(ellipse at 50% 75%,#32415c 0,transparent 34%),linear-gradient(180deg,transparent 65%,#080b11 100%)}
+.hud{position:relative;z-index:1;min-height:590px;padding:22px;display:flex;flex-direction:column}
+.topline{display:flex;align-items:center;justify-content:space-between}.brand{font-weight:900;letter-spacing:1px}.status{font-size:12px;color:#a6b2c7;background:#101722c9;border:1px solid #344057;padding:8px 12px;border-radius:30px}
+.friends-trigger{align-self:flex-end;display:flex;align-items:center;gap:10px;margin-top:22px;border:1px solid #4269ce;border-radius:11px;background:#172441eF;color:white;padding:11px 15px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 10px 28px #0005}
+.count{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#3868f5;font-size:10px}
+.center-hint{margin:auto;text-align:center;color:#8f9bb0}.center-hint strong{display:block;color:#dbe4f7;font-size:18px;margin-bottom:7px}
+.panel{position:absolute;right:22px;top:88px;width:min(340px,calc(100% - 44px));max-height:465px;overflow:auto;border:1px solid #303b50;border-radius:16px;background:#101622f5;box-shadow:0 24px 65px #000a;backdrop-filter:blur(18px)}
+.panel[hidden]{display:none}.panel-head{display:flex;justify-content:space-between;align-items:center;padding:17px 17px 13px;border-bottom:1px solid #293346}
+.panel-title{font-size:16px;font-weight:850}.panel-sub{font-size:11px;color:#8794aa;margin-top:4px}
+.close{border:0;background:#252f42;color:#d6deed;border-radius:8px;width:30px;height:30px;font-size:18px;cursor:pointer}
+.section{padding:14px 16px 5px;color:#8290a8;font-size:10px;font-weight:850;letter-spacing:1.2px}
+.row{display:flex;align-items:center;gap:11px;padding:11px 16px}.avatar{width:40px;height:40px;flex:0 0 40px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#5579d8,#26385f);font-size:13px;font-weight:850;position:relative}
+.avatar.online:after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border:2px solid #101622;border-radius:50%;background:#39d19a}
+.person{min-width:0;flex:1}.name{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.presence{font-size:10px;color:#8f9bb0;margin-top:4px}.presence.online{color:#48d3a0}
+.join{border:1px solid #3a65d7;border-radius:8px;background:#2e5fe2;color:white;padding:7px 10px;font-size:10px;font-weight:800}.join.offline{background:#252d3b;border-color:#343e50;color:#8792a5}
+.foot{margin:8px 15px 15px;padding:11px;border:1px solid #293447;border-radius:9px;background:#171f2d;color:#8996aa;text-align:center;font-size:10px;line-height:1.5}
+.caption{display:flex;justify-content:space-between;gap:12px;margin:13px 3px 0;color:#818da1;font-size:11px}
+@media(max-width:600px){body{padding:18px 10px}.stage,.hud{min-height:560px}.hud{padding:14px}.panel{right:12px;top:72px;width:min(320px,calc(100% - 24px))}.friends-trigger{margin-top:16px}}
+</style>
+</head>
+<body><main class="wrap">
+<div class="eyebrow">PINKORI STUDIO · UI CONCEPT</div><h1>Friends in game</h1><p class="lead">Отдельный экран-превью интерфейса Friends. Игровой движок и игровые функции не изменяются.</p>
+<section class="stage"><div class="scene"></div><div class="hud">
+<div class="topline"><div class="brand">PINKORI</div><div class="status">● PLAY MODE PREVIEW</div></div>
+<button class="friends-trigger" id="open"><span>♙</span><span>Friends</span><span class="count">2</span></button>
+<div class="center-hint"><strong>Game view</strong>Friends panel opens from the in-game HUD</div>
+<section class="panel" id="panel" aria-label="Friends panel" hidden>
+<header class="panel-head"><div><div class="panel-title">Friends</div><div class="panel-sub">2 online · 3 friends</div></div><button class="close" id="close" aria-label="Close">×</button></header>
+<div class="section">ONLINE NOW</div>
+<div class="row"><div class="avatar online">AK</div><div class="person"><div class="name">AlexKnight</div><div class="presence online">● Online</div></div><button class="join">Join</button></div>
+<div class="row"><div class="avatar online">M</div><div class="person"><div class="name">MoonPlayer</div><div class="presence online">● In this experience</div></div><button class="join">Join</button></div>
+<div class="section">OFFLINE</div>
+<div class="row"><div class="avatar">SK</div><div class="person"><div class="name">SkyBuilder</div><div class="presence">Last online recently</div></div><button class="join offline" disabled>Offline</button></div>
+<div class="foot">Screen mockup only. Friend data and Join actions are not connected.</div>
+</section></div></section>
+<div class="caption"><span>Static UI concept · Desktop and mobile responsive</span><span>01 / Friends panel</span></div>
+</main>
+<script>const p=document.getElementById('panel');document.getElementById('open').addEventListener('click',()=>p.hidden=!p.hidden);document.getElementById('close').addEventListener('click',()=>p.hidden=true);</script>
+</body></html>
