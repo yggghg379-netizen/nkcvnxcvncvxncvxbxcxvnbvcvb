@@ -101,6 +101,23 @@ button{color:inherit;cursor:pointer}
 #pickupNotice.show{display:flex}.pickup-icon{width:30px;height:30px;display:grid;place-items:center;background:#303030;border-radius:6px;font-size:18px}
 #pickupNotice strong{display:block;font-size:12px;color:#fff}#pickupNotice small{display:block;color:#aaa;font-size:10px}
 #gameHud{position:fixed;inset:0;z-index:15;pointer-events:none;display:none}.runtime-ui{position:absolute;box-sizing:border-box;pointer-events:auto;overflow:hidden}
+#playFriendsToggle{position:absolute;top:16px;right:18px;z-index:5;pointer-events:auto;display:flex;align-items:center;gap:9px;padding:10px 14px;border:1px solid #3b5fbd;border-radius:10px;background:#151b2aee;color:#fff;font-weight:700;box-shadow:0 8px 28px #0006;backdrop-filter:blur(12px)}
+#playFriendsToggle:hover{background:#202d49;border-color:#5e86ee}
+#playFriendsToggle .friends-count{display:grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#3366ff;font-size:10px}
+#playFriendsPanel{position:absolute;top:64px;right:18px;z-index:6;width:min(330px,calc(100vw - 36px));max-height:min(470px,calc(100vh - 90px));overflow:auto;pointer-events:auto;background:#11151fee;border:1px solid #30394b;border-radius:14px;box-shadow:0 18px 55px #0009;backdrop-filter:blur(18px);color:#f4f6fb}
+#playFriendsPanel[hidden]{display:none}
+.play-friends-head{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;border-bottom:1px solid #293143}
+.play-friends-title{font-size:15px;font-weight:800;letter-spacing:.2px}.play-friends-subtitle{margin-top:3px;color:#8994a8;font-size:11px}
+.play-friends-close{width:28px;height:28px;border:0;border-radius:7px;background:#252c3b;color:#cbd5e1;font-size:17px}
+.play-friends-section{padding:12px 14px 6px;color:#8290a8;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.play-friend-row{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.play-friend-avatar{position:relative;flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#3c5fba,#202d4e);font-size:14px;font-weight:800;color:#fff}
+.play-friend-avatar.online:after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border:2px solid #11151f;border-radius:50%;background:#36c98f}
+.play-friend-info{min-width:0;flex:1}.play-friend-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.play-friend-status{margin-top:3px;color:#8d9ab0;font-size:10px}.play-friend-status.online{color:#48cf9a}
+.play-friend-join{border:1px solid #315bd0;border-radius:7px;padding:6px 9px;background:#2857d9;color:#fff;font-size:10px;font-weight:700}.play-friend-join:disabled{border-color:#343b49;background:#252b36;color:#737e91}
+.play-friends-footer{margin:8px 14px 14px;padding:10px;border:1px solid #293143;border-radius:8px;background:#171d2a;color:#8794aa;font-size:10px;line-height:1.5;text-align:center}
+@media(max-width:600px){#playFriendsToggle{top:10px;right:10px;padding:8px 10px}#playFriendsPanel{top:54px;right:10px;width:min(310px,calc(100vw - 20px))}}
+
 #uiEditor{position:fixed;inset:0;z-index:80;background:#000b;display:none;place-items:center}#uiEditor.open{display:grid}
 .ui-window{width:min(1100px,96vw);height:min(760px,92vh);background:#151515;border:1px solid #444;border-radius:10px;display:grid;grid-template-rows:48px minmax(0,1fr) 42px;overflow:hidden}
 .ui-head,.ui-foot{display:flex;align-items:center;gap:9px;padding:0 13px;background:#202020;border-bottom:1px solid #383838}
@@ -1437,6 +1454,7 @@ function startPlay() {
   document.getElementById('pickupNotice').classList.remove('show');
   objects.forEach(object => { object.userData.wasVisibleBeforePlay = object.visible; });
   renderRuntimeUI();
+  renderPlayFriendsUI();
   player = createPlayerAvatar();
   runSceneScripts();
   player.position.set(0, 0, 4);
@@ -1708,6 +1726,19 @@ document.getElementById('uiDelete').addEventListener('click',()=>{uiItems=uiItem
 document.getElementById('uiClose').addEventListener('click',()=>document.getElementById('uiEditor').classList.remove('open'));
 document.getElementById('uiSave').addEventListener('click',()=>{recordHistory();saveScene();showToast('Game interface saved');});
 document.getElementById('uiEditor').addEventListener('pointerdown',e=>{if(e.target.id==='uiEditor')e.currentTarget.classList.remove('open');});
+function renderPlayFriendsUI(){
+ const hud=document.getElementById('gameHud');
+ const toggle=document.createElement('button');
+ toggle.id='playFriendsToggle';toggle.type='button';
+ toggle.innerHTML='<span aria-hidden="true">♙</span><span>Friends</span><span class="friends-count">2</span>';
+ const panel=document.createElement('section');
+ panel.id='playFriendsPanel';panel.hidden=true;panel.setAttribute('aria-label','Friends preview');
+ panel.innerHTML='<header class="play-friends-head"><div><div class="play-friends-title">Friends</div><div class="play-friends-subtitle">2 online · 3 friends</div></div><button class="play-friends-close" type="button" aria-label="Close">×</button></header><div class="play-friends-section">Online now</div><div class="play-friend-row"><div class="play-friend-avatar online">AK</div><div class="play-friend-info"><div class="play-friend-name">AlexKnight</div><div class="play-friend-status online">● Online</div></div><button class="play-friend-join" type="button">Join</button></div><div class="play-friend-row"><div class="play-friend-avatar online">M</div><div class="play-friend-info"><div class="play-friend-name">MoonPlayer</div><div class="play-friend-status online">● In this experience</div></div><button class="play-friend-join" type="button">Join</button></div><div class="play-friends-section">Offline</div><div class="play-friend-row"><div class="play-friend-avatar">SK</div><div class="play-friend-info"><div class="play-friend-name">SkyBuilder</div><div class="play-friend-status">Last online recently</div></div><button class="play-friend-join" type="button" disabled>Offline</button></div><div class="play-friends-footer">Friends list preview. Connect the PINKORI Friends service to load real accounts and join sessions.</div>';
+ toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;});
+ panel.querySelector('.play-friends-close').addEventListener('click',()=>{panel.hidden=true;});
+ panel.querySelectorAll('.play-friend-join:not(:disabled)').forEach(button=>button.addEventListener('click',()=>showToast('Join action is a preview only')));
+ hud.append(toggle,panel);
+}
 function renderRuntimeUI(){const hud=document.getElementById('gameHud');hud.innerHTML='';uiItems.forEach(item=>{
  const el=document.createElement(item.type==='Button'?'button':'div');el.className='runtime-ui';
  Object.assign(el.style,{left:item.x+'%',top:item.y+'%',width:item.width+'%',height:item.height+'%',background:item.background,color:item.color,fontSize:item.fontSize+'px',border:item.type==='Frame'?'1px solid #657080':'none',borderRadius:item.type==='Button'?'6px':'2px',display:'flex',alignItems:'center',justifyContent:'center',padding:'4px',textAlign:'center'});
